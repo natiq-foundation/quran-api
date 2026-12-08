@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from quran.models import (
     RasmOlMushaf,
-    RomSurahAyahs,
+    RomSurahs,
     Surah,
     SurahName,
     Ayah,
@@ -84,17 +84,24 @@ class SurahBismillahSerializer(serializers.Serializer):
     text = serializers.CharField()
 
 
+class SurahSajdahSerializer(serializers.Serializer):
+    ayah_id = serializers.UUIDField()
+    ayah_number = serializers.IntegerField()
+    sajdah = serializers.ChoiceField(choices=[c for c in Ayah.SAJDAH_CHOICES if c[0] != "none"])
+
+
 class SurahSerializer(serializers.ModelSerializer):
     mushaf_id = serializers.UUIDField(write_only=True, required=True)
     number_of_ayahs = serializers.SerializerMethodField(read_only=True)
     bismillah = serializers.SerializerMethodField(read_only=True)
+    sajdahs = serializers.SerializerMethodField(read_only=True)
     names = SurahNameSerializer(read_only=True, many=True)
 
     class Meta:
         model = Surah
         fields = [
             "id",
-            # "rom_surah_ayahs_surah",
+            # "rom_surahs_surah",
             "mushaf_id",
             "names",
             "number",
@@ -102,6 +109,7 @@ class SurahSerializer(serializers.ModelSerializer):
             "search_terms",
             "number_of_ayahs",
             "bismillah",
+            "sajdahs",
         ]
         read_only_fields = ["creator"]
 
@@ -117,6 +125,22 @@ class SurahSerializer(serializers.ModelSerializer):
 
     def get_number_of_ayahs(self, instance):
         return instance.ayahs.count()
+
+    @extend_schema_field(SurahSajdahSerializer(many=True))
+    def get_sajdahs(self, instance):
+        ayahs = getattr(instance, "sajdah_ayahs", None)
+        if ayahs is None:
+            ayahs = instance.ayahs.filter(
+                sajdah__in=["vajib", "mustahab"]
+            ).order_by("number")
+        return [
+            {
+                "ayah_id": ayah.id,
+                "ayah_number": ayah.number,
+                "sajdah": ayah.sajdah,
+            }
+            for ayah in ayahs
+        ]
 
     def get_names(self, instance):
         return instance.names.all()
@@ -313,7 +337,7 @@ class AyahSerializerView(AyahSerializer):
         fields = AyahSerializer.Meta.fields + ["surah", "rasm_ol_mushaf", "words"]
 
     def get_rasm_ol_mushaf(self, instance) -> ReturnDict | None:
-        mappings = RomSurahAyahs.objects.filter(surah=instance.surah)
+        mappings = RomSurahs.objects.filter(surah=instance.surah)
         mushaf_slug = self.context.get("rasm_ol_mushaf")
         if mushaf_slug:
             mappings = mappings.filter(rasm_ol_mushaf__slug=mushaf_slug)

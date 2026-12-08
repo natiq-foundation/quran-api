@@ -446,7 +446,7 @@ class TakhtitViewSet(viewsets.ModelViewSet):
                 surah = (
                     Surah.objects.filter(
                         number=surah_num,
-                        rom_surah_ayahs_surah__rasm_ol_mushaf=takhtit.rasm_ol_mushaf,
+                        rom_surahs_surah__rasm_ol_mushaf=takhtit.rasm_ol_mushaf,
                     )
                     .distinct()
                     .get()

@@ -27,6 +27,13 @@ import random
             OpenApiParameter(
                 "include_surah", OpenApiTypes.BOOL, OpenApiParameter.QUERY
             ),
+            OpenApiParameter(
+                name="text",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Search ayahs by their text. Matches any word in the ayah (case-insensitive).",
+            ),
         ],
     ),
     retrieve=extend_schema(
@@ -60,7 +67,7 @@ class AyahViewSet(viewsets.ModelViewSet):
         filters.OrderingFilter,
     ]
     filterset_fields = ["number"]
-    search_fields = ["number", "text"]
+    search_fields = ["number", "words__word_texts__text"]
     ordering_fields = ["created_at"]
     pagination_class = CustomLimitOffsetPagination
     lookup_field = "id"
@@ -103,6 +110,12 @@ class AyahViewSet(viewsets.ModelViewSet):
         if surah_number is not None:
             queryset = queryset.filter(surah__number=surah_number)
 
+        text = self.request.query_params.get("text")
+        if text:
+            queryset = queryset.filter(
+                words__word_texts__text__icontains=text
+            ).distinct()
+
         return queryset
 
     @extend_schema(
@@ -131,7 +144,7 @@ class AyahViewSet(viewsets.ModelViewSet):
         mushaf_slug = request.query_params.get("rasm_ol_mushaf")
         if mushaf_slug:
             ayahs = ayahs.filter(
-                rom_surah_ayahs_ayah__rasm_ol_mushaf__slug=mushaf_slug
+                rom_ayahs_ayah__rom_surah__rasm_ol_mushaf__slug=mushaf_slug
             ).distinct()
         ayah_ids = list(ayahs.values_list("id", flat=True))
         total = len(ayah_ids)

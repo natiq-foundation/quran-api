@@ -134,8 +134,8 @@ class TranslationViewSet(viewsets.ModelViewSet):
         status_value = request.data.get("status")
         if status_value == "pending_review":
             ayah_count = Ayah.objects.filter(
-                surah__rasm_ol_mushaf=instance.transmission.rasm_ol_mushaf
-            ).count()
+                surah__rom_surahs_surah__rasm_ol_mushaf=instance.transmission.rasm_ol_mushaf
+            ).distinct().count()
             ayah_translation_count = AyahTranslation.objects.filter(
                 translation=instance
             ).count()
@@ -244,7 +244,7 @@ class TranslationViewSet(viewsets.ModelViewSet):
         ayah_translations = (
             translation.ayah_translations.select_related("ayah", "ayah__surah")
             .filter(
-                ayah__surah__rom_surah_ayahs_surah__rasm_ol_mushaf=translation.transmission.rasm_ol_mushaf
+                ayah__surah__rom_surahs_surah__rasm_ol_mushaf=translation.transmission.rasm_ol_mushaf
             )
             .order_by("ayah__surah__number", "ayah__number", "ayah__id")
             .distinct()

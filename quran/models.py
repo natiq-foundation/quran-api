@@ -44,40 +44,75 @@ class RasmOlMushaf(models.Model):
     def __str__(self) -> TextField:
         return self.name
 
-
-class RomSurahAyahs(models.Model):
-    """
-    Rasm ol mushaf <-> Surah <-> Ayahs
-    """
-
+class RomSurahs(models.Model):
     id = models.UUIDField(
         db_default=UUIDv7(), primary_key=True, editable=False, unique=True
     )
     creator = models.ForeignKey(
-        CustomUser, on_delete=models.CASCADE, related_name="rom_surah_ayahs_creator"
+        CustomUser, on_delete=models.CASCADE, related_name="rom_surahs_creator"
     )
     rasm_ol_mushaf = models.ForeignKey(
-        RasmOlMushaf, on_delete=models.CASCADE, related_name="rom_surah_ayahs_rom"
+        RasmOlMushaf, on_delete=models.CASCADE, related_name="rom_surahs_rasm_ol_mushaf"
     )
     surah = models.ForeignKey(
-        "Surah", on_delete=models.CASCADE, related_name="rom_surah_ayahs_surah"
-    )
-    ayah = models.ForeignKey(
-        "Ayah", on_delete=models.CASCADE, related_name="rom_surah_ayahs_ayah"
+        "Surah", on_delete=models.CASCADE, related_name="rom_surahs_surah"
     )
     order = models.IntegerField()
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["rasm_ol_mushaf", "surah", "ayah"],
-                name="unique_mushaf_surah_ayah",
-            )
-        ]
+class RomAyahs(models.Model):
+    id = models.UUIDField(
+        db_default=UUIDv7(), primary_key=True, editable=False, unique=True
+    )
+    creator = models.ForeignKey(
+        CustomUser, on_delete=models.CASCADE, related_name="rom_ayahs_creator"
+    )
+    rom_surah = models.ForeignKey(
+        RomSurahs, on_delete=models.CASCADE, related_name="rom_ayahs_surahs"
+    )
+    ayah = models.ForeignKey(
+        "Ayah", on_delete=models.CASCADE, related_name="rom_ayahs_ayah"
+    )
+    order = models.IntegerField()
 
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+# class RomSurahAyahs(models.Model):
+#     """
+#     Rasm ol mushaf <-> Surah <-> Ayahs
+#     """
+# 
+#     id = models.UUIDField(
+#         db_default=UUIDv7(), primary_key=True, editable=False, unique=True
+#     )
+#     creator = models.ForeignKey(
+#         CustomUser, on_delete=models.CASCADE, related_name="rom_surah_ayahs_creator"
+#     )
+#     rasm_ol_mushaf = models.ForeignKey(
+#         RasmOlMushaf, on_delete=models.CASCADE, related_name="rom_surah_ayahs_rom"
+#     )
+#     surah = models.ForeignKey(
+#         "Surah", on_delete=models.CASCADE, related_name="rom_surah_ayahs_surah"
+#     )
+#     ayah = models.ForeignKey(
+#         "Ayah", on_delete=models.CASCADE, related_name="rom_surah_ayahs_ayah"
+#     )
+# 
+#     created_at = models.DateTimeField(auto_now_add=True)
+#     updated_at = models.DateTimeField(auto_now=True)
+# 
+#     class Meta:
+#         constraints = [
+#             models.UniqueConstraint(
+#                 fields=["rasm_ol_mushaf", "surah", "ayah"],
+#                 name="unique_mushaf_surah_ayah",
+#             )
+#         ]
+# 
 
 class Provenance(models.Model):
     id = models.UUIDField(
@@ -116,6 +151,7 @@ class Transmission(models.Model):
     provenances = models.ForeignKey(
         Provenance, on_delete=models.CASCADE, related_name="transmission", null=True
     )
+    is_primary = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

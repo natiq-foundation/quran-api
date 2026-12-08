@@ -3,6 +3,7 @@ from quran.serializers import SurahDetailSerializer
 from rest_framework import permissions, viewsets, filters, serializers
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
+from django.db.models import Prefetch
 from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
@@ -12,7 +13,7 @@ from drf_spectacular.utils import (
 from rest_framework.decorators import action
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
-from quran.models import RasmOlMushaf, Surah, SurahName
+from quran.models import Ayah, RasmOlMushaf, Surah, SurahName
 from quran.serializers import (
     SurahSerializer,
     SurahDetailSerializer,
@@ -89,7 +90,6 @@ class SurahViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         surah_fields = [
             "id",
-            "rom_surah_ayahs_surah",
             "number",
             "period",
             "search_terms",
@@ -97,16 +97,24 @@ class SurahViewSet(viewsets.ModelViewSet):
         ]
         mushaf_slug = self.request.query_params.get("rasm_ol_mushaf")
         queryset = Surah.objects.all()
+        sajdah_ayahs = Prefetch(
+            "ayahs",
+            queryset=Ayah.objects.filter(sajdah__in=["vajib", "mustahab"])
+            .only("id", "number", "sajdah", "surah_id")
+            .order_by("number"),
+            to_attr="sajdah_ayahs",
+        )
         if self.action == "retrieve":
             queryset = queryset.prefetch_related(
-                "rom_surah_ayahs_surah",
+                "rom_surahs_surah",
                 "ayahs__words",
                 "names",
+                sajdah_ayahs,
             ).only(*surah_fields)
         else:
-            queryset = queryset.prefetch_related("rom_surah_ayahs_surah", "names").only(
-                *surah_fields
-            )
+            queryset = queryset.prefetch_related(
+                "rom_surahs_surah", "names", sajdah_ayahs
+            ).only(*surah_fields)
         mushaf_slug = self.request.query_params.get("rasm_ol_mushaf")
         if self.action == "list" and not mushaf_slug:
             raise serializers.ValidationError(
@@ -114,7 +122,7 @@ class SurahViewSet(viewsets.ModelViewSet):
             )
         if mushaf_slug:
             queryset = queryset.filter(
-                rom_surah_ayahs_surah__rasm_ol_mushaf__slug=mushaf_slug,
+                rom_surahs_surah__rasm_ol_mushaf__slug=mushaf_slug,
             )
         return queryset.order_by("number").distinct()
 

@@ -194,6 +194,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - in: query
+        name: text
+        schema:
+          type: string
+        description: Search ayahs by their text. Matches any word in the ayah (case-insensitive).
       tags:
       - ayahs
       security:
@@ -4949,6 +4954,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
           readOnly: true
+        sajdahs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SurahSajdah'
+          readOnly: true
       required:
       - bismillah
       - id
@@ -4956,6 +4966,7 @@ components:
       - names
       - number
       - number_of_ayahs
+      - sajdahs
     SurahBismillah:
       type: object
       properties:
@@ -4966,6 +4977,23 @@ components:
       required:
       - is_ayah
       - text
+    SurahSajdah:
+      type: object
+      properties:
+        ayah_id:
+          type: string
+          format: uuid
+        ayah_number:
+          type: integer
+        sajdah:
+          enum:
+          - vajib
+          - mustahab
+          type: string
+      required:
+      - ayah_id
+      - ayah_number
+      - sajdah
     SurahDetail:
       type: object
       properties:
@@ -5008,6 +5036,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
           readOnly: true
+        sajdahs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SurahSajdah'
+          readOnly: true
         ayahs:
           type: array
           items:
@@ -5021,6 +5054,7 @@ components:
       - names
       - number
       - number_of_ayahs
+      - sajdahs
     SurahInAyah:
       type: object
       properties:
