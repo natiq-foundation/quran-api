@@ -71,7 +71,7 @@ class TakhtitViewSet(viewsets.ModelViewSet):
     serializer_class = TakhtitSerializer
     permission_classes = [
         core_permissions.IsCreatorOrReadOnly,
-        permissions.IsAuthenticatedOrReadOnly | permissions.DjangoModelPermissions,
+        permissions.DjangoModelPermissionsOrAnonReadOnly,
     ]
     filter_backends = [
         DjangoFilterBackend,

@@ -32,7 +32,7 @@ class MushafViewSet(viewsets.ModelViewSet):
     serializer_class = MushafSerializer
     permission_classes = [
         core_permissions.IsCreatorOrReadOnly,
-        permissions.IsAuthenticatedOrReadOnly | permissions.DjangoModelPermissions,
+        permissions.DjangoModelPermissionsOrAnonReadOnly,
         core_permissions.LimitedFieldEditPermission,
     ]
     filter_backends = [
