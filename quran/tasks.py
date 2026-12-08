@@ -12,7 +12,8 @@ from quran.models import (
     AyahTranslation,
     Transmission,
     WordText,
-    RomSurahAyahs,
+    RomSurahs,
+    RomAyahs,
 )
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -228,6 +229,7 @@ def import_mushaf_task(quran_data, user_id) -> str:
             surah_objs = []
             for surah_data in quran_data["surahs"]:
                 s = Surah(
+                    id=uuid7(),
                     creator_id=user.id,
                     number=surah_data["number"],
                     # name=surah_data["name"],
@@ -253,12 +255,25 @@ def import_mushaf_task(quran_data, user_id) -> str:
             if surah_name_objs:
                 SurahName.objects.bulk_create(surah_name_objs)
 
+            rom_surah_objs = []
+            for surah_data in quran_data["surahs"]:
+                surah = surahs_by_number[surah_data["number"]]
+                rom_surah_objs.append(
+                    RomSurahs(
+                        id=uuid7(),
+                        creator_id=user.id,
+                        rasm_ol_mushaf=mushaf,
+                        surah=surah,
+                        order=surah_data["number"],
+                    )
+                )
+            RomSurahs.objects.bulk_create(rom_surah_objs)
+            rom_surahs_by_number = {rs.surah.number: rs for rs in rom_surah_objs}
+
             ayah_objs = []
-            index = 0
             for surah_data in quran_data["surahs"]:
                 surah = surahs_by_number[surah_data["number"]]
                 for ayah in surah_data["ayahs"]:
-                    index += 1
                     # Calculate length from words if available
                     length = 0
                     if "words" in ayah:
@@ -275,16 +290,29 @@ def import_mushaf_task(quran_data, user_id) -> str:
                         length=length,
                     )
                     ayah_objs.append(a)
-                    RomSurahAyahs.objects.create(
-                        rasm_ol_mushaf=mushaf,
-                        surah=surah,
-                        ayah_id=a.id,
-                        creator_id=user.id,
-                        order=index,
-                    )
 
             Ayah.objects.bulk_create(ayah_objs)
             ayahs_by_surah_and_number = {(a.surah.number, a.number): a for a in ayah_objs}
+
+            rom_ayah_objs = []
+            ayah_order = 0
+            for surah_data in quran_data["surahs"]:
+                rom_surah = rom_surahs_by_number[surah_data["number"]]
+                for ayah in surah_data["ayahs"]:
+                    ayah_order += 1
+                    ayah_obj = ayahs_by_surah_and_number[
+                        (surah_data["number"], ayah["number"])
+                    ]
+                    rom_ayah_objs.append(
+                        RomAyahs(
+                            id=uuid7(),
+                            creator_id=user.id,
+                            rom_surah=rom_surah,
+                            ayah=ayah_obj,
+                            order=ayah_order,
+                        )
+                    )
+            RomAyahs.objects.bulk_create(rom_ayah_objs)
             word_objs = []
             word_texts = []
             for surah_data in quran_data["surahs"]:
@@ -324,15 +352,15 @@ def import_mushaf_task(quran_data, user_id) -> str:
         Notification.objects.create(
             user=user,
             resource_controller="quran.tasks.import_mushaf_task",
-            resource_action="",
-            resource_uuid=(
-            ),
+            resource_action="import",
+            resource_uuid=None,
             status=Notification.STATUS_NOTHING,
-            description=f"Failed to import mushaf",
-            message=f"{e}", # TODO: Maybe Dont send every detail
+            description="Failed to import mushaf",
+            message=f"{e}",
             message_type=Notification.MESSAGE_TYPE_FAILED,
         )
-    return f"Mushaf imported."
+        raise
+    return "Mushaf imported."
 
 
 @shared_task
@@ -362,7 +390,7 @@ def import_translation_task(translation_data, user_id) -> str:
             # Build a lookup for Ayah objects of this mushaf keyed by (surah_number, ayah_number)
             ayah_lookup = {
                 (a.surah.number, a.number): a.id
-                for a in Ayah.objects.filter(surah__rom_surah_ayahs_surah__rasm_ol_mushaf=rom)
+                for a in Ayah.objects.filter(surah__rom_surahs_surah__rasm_ol_mushaf=rom)
                 .only("id", "number", "surah__number")
                 .select_related("surah")
             }
@@ -399,16 +427,16 @@ def import_translation_task(translation_data, user_id) -> str:
                 message=f"Translation {translation.id} imported successfully.",
                 message_type=Notification.MESSAGE_TYPE_SUCCESS,
             )
-    except Exception:
+    except Exception as e:
         Notification.objects.create(
             user=user,
             resource_controller="quran.tasks.import_translation_task",
-            resource_action="",
-            resource_uuid=(
-            ),
+            resource_action="import",
+            resource_uuid=None,
             status=Notification.STATUS_NOTHING,
-            description=f"Failed to import Translation",
-            message=f"{e}", # TODO: Maybe Dont send every detail
+            description="Failed to import Translation",
+            message=f"{e}",
             message_type=Notification.MESSAGE_TYPE_FAILED,
         )
+        raise
     return f"Translation {translation.id} imported successfully."
