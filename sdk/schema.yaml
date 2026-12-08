@@ -4377,6 +4377,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
           readOnly: true
+        sajdahs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SurahSajdah'
+          readOnly: true
     PatchedTakhtit:
       type: object
       properties:
@@ -4977,23 +4982,6 @@ components:
       required:
       - is_ayah
       - text
-    SurahSajdah:
-      type: object
-      properties:
-        ayah_id:
-          type: string
-          format: uuid
-        ayah_number:
-          type: integer
-        sajdah:
-          enum:
-          - vajib
-          - mustahab
-          type: string
-      required:
-      - ayah_id
-      - ayah_number
-      - sajdah
     SurahDetail:
       type: object
       properties:
@@ -5109,6 +5097,27 @@ components:
       required:
       - id
       - name
+    SurahSajdah:
+      type: object
+      properties:
+        ayah_id:
+          type: string
+          format: uuid
+        ayah_number:
+          type: integer
+        sajdah:
+          enum:
+          - vajib
+          - mustahab
+          type: string
+          description: |-
+            * `vajib` - Vajib
+            * `mustahab` - Mustahab
+          x-spec-enum-id: 27eff6c55a7e457f
+      required:
+      - ayah_id
+      - ayah_number
+      - sajdah
     Takhtit:
       type: object
       properties:
