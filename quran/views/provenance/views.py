@@ -20,7 +20,7 @@ class ProvenanceViewSet(viewsets.ModelViewSet):
     permission_classes = [
         core_permissions.IsCreatorOrReadOnly,
         # core_permissions.IsCreatorOfParentOrReadOnly,
-        permissions.IsAuthenticatedOrReadOnly | permissions.DjangoModelPermissions,
+        permissions.DjangoModelPermissionsOrAnonReadOnly,
     ]
     filter_backends = [
         DjangoFilterBackend,
