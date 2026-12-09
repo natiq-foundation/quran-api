@@ -65,7 +65,7 @@ class TranslationViewSet(viewsets.ModelViewSet):
     serializer_class = TranslationSerializer
     permission_classes = [
         core_permissions.IsCreatorOrReadOnly,
-        permissions.IsAuthenticatedOrReadOnly | permissions.DjangoModelPermissions,
+        permissions.DjangoModelPermissionsOrAnonReadOnly,
         core_permissions.LimitedFieldEditPermission,
     ]
     filter_backends = [
