@@ -14,6 +14,7 @@ from rest_framework.decorators import action
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, RasmOlMushaf, Surah, SurahName
+from quran.visibility import restrict_to_visible_mushafs
 from quran.serializers import (
     SurahSerializer,
     SurahDetailSerializer,
@@ -82,7 +83,9 @@ class SurahViewSet(viewsets.ModelViewSet):
             return RasmOlMushaf.objects.filter(id=rasm_ol_mushaf_id).first()
         return None
 
-    def get_serializer_class(self) -> type[SurahDetailSerializer] | type[SurahSerializer]:
+    def get_serializer_class(
+        self,
+    ) -> type[SurahDetailSerializer] | type[SurahSerializer]:
         if self.action == "retrieve":
             return SurahDetailSerializer
         return SurahSerializer
@@ -120,10 +123,12 @@ class SurahViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError(
                 {"rasm_ol_mushaf": "This query parameter is required."}
             )
-        if mushaf_slug:
-            queryset = queryset.filter(
-                rom_surahs_surah__rasm_ol_mushaf__slug=mushaf_slug,
-            )
+        queryset = restrict_to_visible_mushafs(
+            queryset,
+            self.request.user,
+            surah_lookup="pk",
+            mushaf_slug=mushaf_slug,
+        )
         return queryset.order_by("number").distinct()
 
     def perform_create(self, serializer) -> None:

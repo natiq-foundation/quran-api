@@ -16,6 +16,7 @@ from core.pagination import CustomLimitOffsetPagination
 from core.utils import validate_uuid
 from quran.models import RasmOlMushaf, Ayah, AyahTranslation, Transmission
 from quran.serializers import MushafSerializer, TransmissionSerializer
+from quran.visibility import mushaf_list_queryset
 
 import json
 
@@ -53,10 +54,7 @@ class MushafViewSet(viewsets.ModelViewSet):
     lookup_field = "id"
 
     def get_queryset(self):
-        query = RasmOlMushaf.objects.all().order_by("slug")
-        if not self.request.user.is_authenticated:
-            query = query.exclude(Q(status="draft") | Q(status="pending_review"))
-
+        query = mushaf_list_queryset(self.request.user).order_by("slug")
         if getattr(self, "action", None) == "list":
             query = query.only("id", "slug", "name", "status")
 
