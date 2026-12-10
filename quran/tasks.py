@@ -1,3 +1,5 @@
+import logging
+
 from celery import shared_task
 from quran.models import (
     RasmOlMushaf,
@@ -24,6 +26,8 @@ import requests
 from core.expressions import UUIDv7
 from uuid import uuid7
 from core.models import Notification
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(bind=True, serializer="json", name="forced-alignment-result")
@@ -352,7 +356,8 @@ def import_mushaf_task(quran_data, user_id) -> str:
             message=f'Mushaf "{mushaf.name}" imported successfully.',
             message_type=Notification.MESSAGE_TYPE_SUCCESS,
         )
-    except Exception as e:
+    except Exception as exc:
+        logger.exception("Failed to import mushaf")
         resource_uuid = None
         if mushaf is not None:
             candidate = getattr(mushaf, "id", None)
@@ -365,10 +370,10 @@ def import_mushaf_task(quran_data, user_id) -> str:
             resource_uuid=resource_uuid,
             status=Notification.STATUS_NOTHING,
             description="Failed to import mushaf",
-            message=f"{e}",
+            message=f"{exc}",
             message_type=Notification.MESSAGE_TYPE_FAILED,
         )
-        raise
+        return f"Failed to import mushaf: {exc}"
     return "Mushaf imported."
 
 
