@@ -186,11 +186,7 @@ class ImportMushafTaskTests(TestCase):
         )
 
     def test_missing_mushaf_records_failure_and_does_not_raise(self):
-        raised = None
-        try:
-            self.import_data({})
-        except Exception as exc:
-            raised = exc
+        result = self.import_data({})
 
         note = self.failure_notification()
         self.assertEqual(note.resource_controller, "quran.tasks.import_mushaf_task")
@@ -199,10 +195,7 @@ class ImportMushafTaskTests(TestCase):
         self.assertEqual(note.status, Notification.STATUS_NOTHING)
         self.assertIsNone(note.resource_uuid)
         self.assertNotIsInstance(note.resource_uuid, tuple)
-        self.assertIsNone(
-            raised,
-            f"expected no exception, got {type(raised).__name__}: {raised}",
-        )
+        self.assertTrue(result.startswith("Failed to import mushaf"), result)
 
     def test_duplicate_mushaf_slug_rolls_back_and_resource_uuid_is_null(self):
         RasmOlMushaf.objects.create(
@@ -214,14 +207,14 @@ class ImportMushafTaskTests(TestCase):
         before_users = User.objects.count()
         before_mushafs = RasmOlMushaf.objects.count()
 
-        with self.assertRaises(Exception):
-            self.import_data(
-                mushaf_payload(
-                    slug="duplicate-slug",
-                    transmission_slug="fresh-transmission",
-                    compiler_name="rolled-back-compiler",
-                )
+        result = self.import_data(
+            mushaf_payload(
+                slug="duplicate-slug",
+                transmission_slug="fresh-transmission",
+                compiler_name="rolled-back-compiler",
             )
+        )
+        self.assertTrue(result.startswith("Failed to import mushaf"), result)
 
         self.assertFalse(User.objects.filter(username="rolled-back-compiler").exists())
         self.assertEqual(User.objects.count(), before_users)
@@ -248,14 +241,14 @@ class ImportMushafTaskTests(TestCase):
         )
         before_users = User.objects.count()
 
-        with self.assertRaises(Exception):
-            self.import_data(
-                mushaf_payload(
-                    slug="new-mushaf",
-                    transmission_slug="taken-transmission",
-                    compiler_name="rolled-back-compiler",
-                )
+        result = self.import_data(
+            mushaf_payload(
+                slug="new-mushaf",
+                transmission_slug="taken-transmission",
+                compiler_name="rolled-back-compiler",
             )
+        )
+        self.assertTrue(result.startswith("Failed to import mushaf"), result)
 
         self.assertFalse(RasmOlMushaf.objects.filter(slug="new-mushaf").exists())
         self.assertFalse(User.objects.filter(username="rolled-back-compiler").exists())
@@ -270,28 +263,28 @@ class ImportMushafTaskTests(TestCase):
 
     def test_word_text_failure_rolls_back_ayahs_already_inserted(self):
         before_ayahs = Ayah.objects.count()
-        with self.assertRaises(Exception):
-            self.import_data(
-                mushaf_payload(
-                    slug="partial-words",
-                    transmission_slug="partial-words-transmission",
-                    compiler_name="partial-compiler",
-                    ayahs=[
-                        {
-                            "number": 1,
-                            "sajdah": "none",
-                            "is_bismillah": False,
-                            "words": [{"text": "kept"}],
-                        },
-                        {
-                            "number": 2,
-                            "sajdah": "none",
-                            "is_bismillah": False,
-                            "words": [{}],
-                        },
-                    ],
-                )
+        result = self.import_data(
+            mushaf_payload(
+                slug="partial-words",
+                transmission_slug="partial-words-transmission",
+                compiler_name="partial-compiler",
+                ayahs=[
+                    {
+                        "number": 1,
+                        "sajdah": "none",
+                        "is_bismillah": False,
+                        "words": [{"text": "kept"}],
+                    },
+                    {
+                        "number": 2,
+                        "sajdah": "none",
+                        "is_bismillah": False,
+                        "words": [{}],
+                    },
+                ],
             )
+        )
+        self.assertTrue(result.startswith("Failed to import mushaf"), result)
 
         self.assertEqual(Ayah.objects.count(), before_ayahs)
         self.assertFalse(RasmOlMushaf.objects.filter(slug="partial-words").exists())
