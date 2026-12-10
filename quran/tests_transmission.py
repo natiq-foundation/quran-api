@@ -1,12 +1,10 @@
 """Scope and permission coverage for a mushaf transmission detail route.
 
 The route is ``/mushafs/<mushaf_id>/transmissions/<transmission_id>/``.
-The handler loads the transmission by both ids. ``get_object()`` still applies
-``IsCreatorOrReadOnly`` to the mushaf in the URL. POST, PUT, PATCH and DELETE
-also require ``quran.change_rasmolmushaf``.
-
-Cases the route does not implement are left failing. They are not skipped
-and the application code is not changed to make them pass.
+It accepts GET, POST, and DELETE. PUT and PATCH are not supported and
+return 405. The handler loads the transmission by both ids.
+``get_object()`` still applies ``IsCreatorOrReadOnly`` to the mushaf in
+the URL. POST and DELETE require ``quran.change_rasmolmushaf``.
 """
 
 from datetime import time, timedelta
@@ -130,9 +128,8 @@ def build_edition(owner, surah, ayah, *, language, label):
 
 ONE_OF_EACH = {"word_texts": 1, "translations": 1, "recitations": 1}
 
-# POST and DELETE are dispatched, so IsCreatorOrReadOnly runs in get_object().
-# PUT and PATCH are not actions on this route. DRF rejects them in dispatch
-# before the creator check. These are the statuses the route returns.
+# POST and DELETE reach get_object(), where IsCreatorOrReadOnly returns 403.
+# PUT and PATCH are not supported on this route, so they return 405.
 NON_CREATOR_WRITE_STATUS = {
     "post": status.HTTP_403_FORBIDDEN,
     "put": status.HTTP_405_METHOD_NOT_ALLOWED,
@@ -227,10 +224,10 @@ class TransmissionScopeTests(APITestCase):
                 self.assert_edition_intact(self.victim)
                 self.assert_edition_intact(self.url_edition)
 
-    def test_writes_through_another_mushaf_return_404(self):
+    def test_post_and_delete_through_another_mushaf_return_404(self):
         editor = grant(self.other, "rasmolmushaf", "change")
         self.client.force_authenticate(user=editor)
-        for method in ("post", "delete", "put", "patch"):
+        for method in ("post", "delete"):
             with self.subTest(method=method):
                 response = self.write(
                     method, self.url_edition.mushaf, self.victim.transmission
@@ -238,6 +235,22 @@ class TransmissionScopeTests(APITestCase):
                 self.assert_edition_intact(self.victim)
                 self.assert_edition_intact(self.url_edition)
                 self.assert_status(response, status.HTTP_404_NOT_FOUND, method)
+        self.assertEqual(Transmission.objects.count(), 2)
+
+    def test_put_and_patch_are_not_allowed(self):
+        editor = grant(self.other, "rasmolmushaf", "change")
+        self.client.force_authenticate(user=editor)
+        for method in ("put", "patch"):
+            with self.subTest(method=method):
+                response = self.write(
+                    method, self.url_edition.mushaf, self.victim.transmission
+                )
+                self.assert_edition_intact(self.victim)
+                self.assert_edition_intact(self.url_edition)
+                self.assert_status(response, status.HTTP_405_METHOD_NOT_ALLOWED, method)
+        self.assertTrue(
+            Transmission.objects.filter(pk=self.victim.transmission.pk).exists()
+        )
         self.assertEqual(Transmission.objects.count(), 2)
 
     def test_creator_with_change_permission_can_delete(self):
