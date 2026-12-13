@@ -64,3 +64,22 @@ class IsCreatorOrReadOnly(permissions.BasePermission):
         if request.user.is_superuser:
             return True
         return hasattr(obj, "creator") and obj.creator == request.user
+
+
+class MushafEditPermissions(permissions.DjangoModelPermissionsOrAnonReadOnly):
+    """
+    Anonymous reads stay open. Every write requires the model's change permission.
+
+    Transmission create and delete are edits of the parent mushaf, so they use
+    the same Django permission as updating that mushaf rather than add or delete.
+    """
+
+    perms_map = {
+        "GET": [],
+        "OPTIONS": [],
+        "HEAD": [],
+        "POST": ["%(app_label)s.change_%(model_name)s"],
+        "PUT": ["%(app_label)s.change_%(model_name)s"],
+        "PATCH": ["%(app_label)s.change_%(model_name)s"],
+        "DELETE": ["%(app_label)s.change_%(model_name)s"],
+    }

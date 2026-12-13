@@ -2,9 +2,9 @@ from rest_framework import permissions, viewsets, status, filters
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.exceptions import NotFound
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiTypes,
@@ -18,6 +18,7 @@ from quran.models import RasmOlMushaf, Ayah, AyahTranslation, Transmission
 from quran.serializers import MushafSerializer, TransmissionSerializer
 
 import json
+
 
 @extend_schema_view(
     list=extend_schema(
@@ -242,15 +243,22 @@ class MushafViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post", "delete"],
         url_path="transmissions/(?P<transmission_id>[^/.]+)",
+        permission_classes=[
+            core_permissions.IsCreatorOrReadOnly,
+            core_permissions.MushafEditPermissions,
+            core_permissions.LimitedFieldEditPermission,
+        ],
     )
     def get_or_edit_or_delete_transmission(self, request, *args, **kwargs) -> Response:
+        # get_object() enforces IsCreatorOrReadOnly on this mushaf. Writes also
+        # need quran.change_rasmolmushaf, the same permission as editing it.
         mushaf: RasmOlMushaf = self.get_object()
         transmission_id = kwargs.get("transmission_id")
         validate_uuid(transmission_id)
 
-        transmission = Transmission.objects.filter(id=transmission_id).first()
-        if transmission is None:
-            raise NotFound("Transmission with this id doesn't exists!")
+        transmission = get_object_or_404(
+            Transmission, id=transmission_id, rasm_ol_mushaf=mushaf
+        )
 
         if request.method.lower() == "get":
             serializer = TransmissionSerializer(transmission)
