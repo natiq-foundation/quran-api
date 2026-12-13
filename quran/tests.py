@@ -25,6 +25,7 @@ from quran.models import (
     RomSurahs,
     Status,
     Surah,
+    SurahName,
     Takhtit,
     Translation,
     Transmission,
@@ -607,12 +608,222 @@ class WritePermissionChecks:
         self.assertEqual(obj.status, Status.PUBLISHED)
 
 
-def _build_test_case(spec):
-    cls = type(
-        spec["class_name"],
-        (WritePermissionChecks, APITestCase),
-        {"spec": spec},
+_OMIT = object()
+
+SURAH_NAMES = [
+    {
+        "name": "Al-Fatiha",
+        "pronunciation": "al-fatiha",
+        "translation": "The Opening",
+        "transliteration": "al-fatihah",
+    },
+    {
+        "name": "The Opening",
+        "pronunciation": "the opening",
+        "translation": "Opening",
+        "transliteration": "opening",
+    },
+]
+
+
+def _name_rows(surah):
+    return list(
+        surah.names.order_by("name").values(
+            "name",
+            "pronunciation",
+            "translation",
+            "transliteration",
+            "surah_id",
+        )
     )
+
+
+def _expected_names(surah_id, names):
+    return sorted(
+        (
+            {
+                "name": item["name"],
+                "pronunciation": item["pronunciation"],
+                "translation": item["translation"],
+                "transliteration": item["transliteration"],
+                "surah_id": surah_id,
+            }
+            for item in names
+        ),
+        key=lambda row: row["name"],
+    )
+
+
+class SurahNameChecks:
+    def _surah_body(self, names=_OMIT, **extra):
+        body = {
+            "mushaf_id": str(self.world.mushaf.id),
+            "rasm_ol_mushaf_id": str(self.world.mushaf.id),
+            "period": "makki",
+        }
+        if names is not _OMIT:
+            body["names"] = names
+        body.update(extra)
+        return body
+
+    def test_create_saves_one_surah_name_per_entry(self):
+        self.owner = grant(self.owner, self.spec["perm"], "add")
+        self.auth(self.owner)
+        response = self.client.post(
+            f"/{self.spec['route']}/",
+            self._surah_body(SURAH_NAMES),
+            format="json",
+        )
+        self.assert_status(response, status.HTTP_201_CREATED, "create")
+        surah = Surah.objects.get(pk=response.data["id"])
+        self.assertEqual(_name_rows(surah), _expected_names(surah.id, SURAH_NAMES))
+        self.assertTrue(
+            RomSurahs.objects.filter(
+                surah=surah, rasm_ol_mushaf=self.world.mushaf
+            ).exists()
+        )
+
+    def test_create_without_names_saves_no_surah_name_rows(self):
+        self.owner = grant(self.owner, self.spec["perm"], "add")
+        self.auth(self.owner)
+        cases = {"missing": _OMIT, "empty": []}
+        for label, names in cases.items():
+            with self.subTest(names=label):
+                before = SurahName.objects.count()
+                response = self.client.post(
+                    f"/{self.spec['route']}/",
+                    self._surah_body(names),
+                    format="json",
+                )
+                self.assert_status(response, status.HTTP_201_CREATED, "create")
+                surah = Surah.objects.get(pk=response.data["id"])
+                self.assertEqual(_name_rows(surah), [])
+                self.assertEqual(SurahName.objects.count(), before)
+
+    def test_update_with_names_replaces_existing_rows(self):
+        self.owner = grant(self.owner, self.spec["perm"], "change")
+        self.auth(self.owner)
+        replacement = [
+            {
+                "name": "Al-Baqara",
+                "pronunciation": "al-baqara",
+                "translation": "The Cow",
+                "transliteration": "al-baqarah",
+            }
+        ]
+        for action in ("update", "partial_update"):
+            with self.subTest(action=action):
+                old = SurahName.objects.create(
+                    surah=self.editable,
+                    name=f"Old {action}",
+                    pronunciation="old-p",
+                    translation="old-t",
+                    transliteration="old-tr",
+                )
+                body = self._surah_body(replacement, period="madani")
+                if action == "update":
+                    response = self.client.put(
+                        self.detail(self.editable), body, format="json"
+                    )
+                else:
+                    response = self.client.patch(
+                        self.detail(self.editable), body, format="json"
+                    )
+                self.assert_status(response, status.HTTP_200_OK, action)
+                self.assertFalse(SurahName.objects.filter(pk=old.pk).exists())
+                self.assertEqual(
+                    _name_rows(self.editable),
+                    _expected_names(self.editable.id, replacement),
+                )
+
+    def test_update_without_names_leaves_existing_rows(self):
+        self.owner = grant(self.owner, self.spec["perm"], "change")
+        self.auth(self.owner)
+        for action in ("update", "partial_update"):
+            with self.subTest(action=action):
+                SurahName.objects.create(
+                    surah=self.editable,
+                    name=f"Keep {action}",
+                    pronunciation="keep-p",
+                    translation="keep-t",
+                    transliteration="keep-tr",
+                )
+                before = _name_rows(self.editable)
+                body = self._surah_body(period="madani")
+                if action == "update":
+                    response = self.client.put(
+                        self.detail(self.editable), body, format="json"
+                    )
+                else:
+                    response = self.client.patch(
+                        self.detail(self.editable), body, format="json"
+                    )
+                self.assert_status(response, status.HTTP_200_OK, action)
+                self.assertEqual(_name_rows(self.editable), before)
+
+    def test_invalid_name_does_not_leave_surah_rows(self):
+        self.owner = grant(self.owner, self.spec["perm"], "add")
+        self.auth(self.owner)
+        before = (
+            Surah.objects.count(),
+            SurahName.objects.count(),
+            RomSurahs.objects.count(),
+        )
+        response = self.client.post(
+            f"/{self.spec['route']}/",
+            self._surah_body(
+                [
+                    {
+                        "name": "x" * 51,
+                        "pronunciation": "too-long",
+                        "translation": "Too long",
+                        "transliteration": "too-long",
+                    }
+                ]
+            ),
+            format="json",
+        )
+        self.assert_status(response, status.HTTP_400_BAD_REQUEST, "create")
+        self.assertEqual(
+            (
+                Surah.objects.count(),
+                SurahName.objects.count(),
+                RomSurahs.objects.count(),
+            ),
+            before,
+        )
+
+
+class AyahLengthChecks:
+    def test_created_ayah_text_length_is_seventeen(self):
+        self.owner = grant(self.owner, self.spec["perm"], "add")
+        self.auth(self.owner)
+        text = "created ayah text"
+        response = self.client.post(
+            f"/{self.spec['route']}/",
+            {"surah_id": str(self.world.surah.id), "text": text},
+            format="json",
+        )
+        self.assert_status(response, status.HTTP_201_CREATED, "create")
+        ayah = Ayah.objects.get(pk=response.data["id"])
+        stored = list(
+            WordText.objects.filter(word__ayah=ayah)
+            .order_by("word__created_at", "word_id")
+            .values_list("text", flat=True)
+        )
+        self.assertEqual(" ".join(stored), text)
+        self.assertEqual(len(text), 17)
+        self.assertEqual(ayah.length, 17)
+        self.assertEqual(response.data["length"], 17)
+
+
+def _build_test_case(spec):
+    bases = [WritePermissionChecks]
+    if spec["route"] == "surahs":
+        bases.insert(0, SurahNameChecks)
+    if spec["route"] == "ayahs":
+        bases.insert(0, AyahLengthChecks)
+    cls = type(spec["class_name"], tuple(bases + [APITestCase]), {"spec": spec})
     cls.__module__ = __name__
     return override_settings(ALLOWED_HOSTS=["*"])(cls)
 
