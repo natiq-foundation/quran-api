@@ -1,6 +1,6 @@
 from rest_framework.utils.serializer_helpers import ReturnDict
 from rest_framework import serializers
-from django.db import models
+from django.db import models, transaction
 from django.conf.global_settings import LANGUAGES
 from drf_spectacular.utils import extend_schema_field
 from core.rtl_languages import RTL_LANGUAGE_CODES
@@ -95,7 +95,7 @@ class SurahSerializer(serializers.ModelSerializer):
     number_of_ayahs = serializers.SerializerMethodField(read_only=True)
     bismillah = serializers.SerializerMethodField(read_only=True)
     sajdahs = serializers.SerializerMethodField(read_only=True)
-    names = SurahNameSerializer(read_only=True, many=True)
+    names = SurahNameSerializer(many=True, required=False)
 
     class Meta:
         model = Surah
@@ -146,22 +146,55 @@ class SurahSerializer(serializers.ModelSerializer):
     def get_names(self, instance):
         return instance.names.all()
 
+    def _save_names(self, surah, names):
+        """Replace this surah's names. An empty list clears them."""
+        surah.names.all().delete()
+        if not names:
+            return
+        SurahName.objects.bulk_create(
+            [
+                SurahName(
+                    surah=surah,
+                    name=item["name"],
+                    pronunciation=item.get("pronunciation") or None,
+                    translation=item.get("translation") or None,
+                    transliteration=item.get("transliteration") or None,
+                )
+                for item in names
+                if item.get("name")
+            ]
+        )
+
     def create(self, validated_data):
         mushaf_id = validated_data.pop("mushaf_id")
-        validated_data.pop("names", None)
+        names = validated_data.pop("names", None)
         creator = validated_data.get("creator") or self.context["request"].user
         validated_data["creator"] = creator
-        surah = super().create(validated_data)
-        mushaf = RasmOlMushaf.objects.get(id=mushaf_id)
-        last_link = (
-            RomSurahs.objects.filter(rasm_ol_mushaf=mushaf).order_by("-order").first()
-        )
-        RomSurahs.objects.create(
-            creator=creator,
-            rasm_ol_mushaf=mushaf,
-            surah=surah,
-            order=1 if last_link is None else last_link.order + 1,
-        )
+        with transaction.atomic():
+            surah = super().create(validated_data)
+            mushaf = RasmOlMushaf.objects.get(id=mushaf_id)
+            last_link = (
+                RomSurahs.objects.filter(rasm_ol_mushaf=mushaf)
+                .order_by("-order")
+                .first()
+            )
+            RomSurahs.objects.create(
+                creator=creator,
+                rasm_ol_mushaf=mushaf,
+                surah=surah,
+                order=1 if last_link is None else last_link.order + 1,
+            )
+            if names:
+                self._save_names(surah, names)
+        return surah
+
+    def update(self, instance, validated_data):
+        names = validated_data.pop("names", None)
+        validated_data.pop("mushaf_id", None)
+        with transaction.atomic():
+            surah = super().update(instance, validated_data)
+            if names is not None:
+                self._save_names(surah, names)
         return surah
 
 
