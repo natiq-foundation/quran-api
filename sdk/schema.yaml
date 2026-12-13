@@ -4627,7 +4627,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
           readOnly: true
@@ -5263,7 +5262,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
           readOnly: true
@@ -5299,7 +5297,6 @@ components:
       - bismillah
       - id
       - mushaf_id
-      - names
       - number
       - number_of_ayahs
       - sajdahs
@@ -5329,7 +5326,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
           readOnly: true
@@ -5371,7 +5367,6 @@ components:
       - bismillah
       - id
       - mushaf_id
-      - names
       - number
       - number_of_ayahs
       - sajdahs
