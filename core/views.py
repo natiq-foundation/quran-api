@@ -81,6 +81,33 @@ class NotificationViewSet(viewsets.ModelViewSet):
     permission_classes = [DjangoModelPermissions]
     pagination_class = CustomLimitOffsetPagination
 
+    def get_queryset(self):
+        """Return notifications the caller is allowed to see.
+
+        DjangoModelPermissions grants GET with an empty permission list, so
+        list and retrieve would otherwise expose every account's rows. Staff
+        and superusers keep the full queryset. Everyone else only receives
+        notifications they own (``Notification.user``). Retrieve, update, and
+        delete use this queryset, so another user's notification is a 404.
+
+        drf-spectacular calls this while building the schema and sets
+        ``swagger_fake_view``. That pass has no account, so the unfiltered
+        queryset is returned and schema generation does not filter on
+        ``AnonymousUser``.
+        """
+        queryset = super().get_queryset()
+        if getattr(self, "swagger_fake_view", False):
+            return queryset
+        user = self.request.user
+        if user.is_staff or user.is_superuser:
+            return queryset
+        if not user.is_authenticated:
+            return queryset.none()
+        return queryset.filter(user=user)
+
+    def perform_create(self, serializer) -> None:
+        serializer.save(user=self.request.user)
+
     def get_permissions(self) -> list[DjangoModelPermissions] | list[IsAuthenticated]:
         if self.action == "me":
             return [IsAuthenticated()]
