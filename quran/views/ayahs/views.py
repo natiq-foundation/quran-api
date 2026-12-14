@@ -25,7 +25,33 @@ import random
         parameters=[
             OpenApiParameter("surah_id", OpenApiTypes.UUID, OpenApiParameter.QUERY),
             OpenApiParameter(
-                "include_surah", OpenApiTypes.BOOL, OpenApiParameter.QUERY
+                name="surah_number",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Filter ayahs by the parent surah number.",
+            ),
+            OpenApiParameter(
+                name="include_surah",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["first_ayahs", "every_ayah"],
+                description=(
+                    "When to embed the parent surah. 'first_ayahs' (default) includes "
+                    "it only on ayah number 1. 'every_ayah' includes it on every ayah."
+                ),
+            ),
+            OpenApiParameter(
+                name="text_format",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["text", "word"],
+                description=(
+                    "Shape of the text field. 'text' (default) is a single string. "
+                    "'word' is an array of {id, text, breakers?}."
+                ),
             ),
             OpenApiParameter(
                 name="text",
@@ -45,6 +71,17 @@ import random
                 location=OpenApiParameter.QUERY,
                 required=False,
                 description="Slug of the Rasm Ol Mushaf to return on the ayah. If omitted, the associated rasm ol mushaf is left unchanged. (e.g. 'hafs', 'warsh', etc.)",
+            ),
+            OpenApiParameter(
+                name="text_format",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["text", "word"],
+                description=(
+                    "Shape of the text field. 'text' (default) is a single string. "
+                    "'word' is an array of {id, text, breakers?}."
+                ),
             ),
         ],
     ),
@@ -92,13 +129,13 @@ class AyahViewSet(viewsets.ModelViewSet):
         if self.action == "retrieve":
             queryset = (
                 queryset.select_related("surah")
-                .prefetch_related("words")
+                .prefetch_related("words__word_texts", "words__breakers")
                 .only(*ayah_fields)
             )
         else:
             queryset = (
                 queryset.select_related("surah")
-                .prefetch_related("words")
+                .prefetch_related("words__word_texts", "words__breakers")
                 .only(*ayah_fields)
             )
 
@@ -134,6 +171,17 @@ class AyahViewSet(viewsets.ModelViewSet):
                 location=OpenApiParameter.QUERY,
                 required=False,
                 description="Slug of the Rasm Ol Mushaf to pick ayahs from and return. If omitted, any ayah is eligible and the associated rasm ol mushaf is left unchanged. (e.g. 'hafs', 'warsh', etc.)",
+            ),
+            OpenApiParameter(
+                name="text_format",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["text", "word"],
+                description=(
+                    "Shape of the text field. 'text' (default) is a single string. "
+                    "'word' is an array of {id, text, breakers?}."
+                ),
             ),
         ],
         responses={200: AyahSerializerView(many=True)},
@@ -176,7 +224,7 @@ class AyahViewSet(viewsets.ModelViewSet):
             ayah.id: ayah
             for ayah in Ayah.objects.filter(id__in=selected_ids)
             .select_related("surah")
-            .prefetch_related("words")
+            .prefetch_related("words__word_texts", "words__breakers")
         }
         random_ayahs = [ayahs_by_id[ayah_id] for ayah_id in selected_ids]
 

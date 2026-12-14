@@ -43,15 +43,6 @@ class DictCompare:
 @extend_schema_view(
     list=extend_schema(
         summary="List all Takhtits (text annotations/notes)",
-        parameters=[
-            OpenApiParameter(
-                name="mushaf",
-                type={"type": "string", "enum": ["hafs"]},
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description="Short name of the Mushaf to filter Takhtits by. Common value: 'hafs'. Any string is accepted. (e.g. 'hafs', 'warsh', etc.)",
-            )
-        ],
         tags=["general", "takhtits"],
     ),
     retrieve=extend_schema(
@@ -205,7 +196,7 @@ class TakhtitViewSet(viewsets.ModelViewSet):
                 "properties": {
                     "ayah_id": {
                         "type": "string",
-                        "format": "id",
+                        "format": "uuid",
                         "description": "id of the ayah to link.",
                     },
                     "type": {
@@ -308,7 +299,7 @@ class TakhtitViewSet(viewsets.ModelViewSet):
                 "properties": {
                     "word_id": {
                         "type": "string",
-                        "format": "id",
+                        "format": "uuid",
                         "description": "id of the word to link.",
                     },
                     "type": {

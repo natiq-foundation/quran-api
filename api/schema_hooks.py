@@ -1,73 +1,43 @@
 """
-OpenAPI post-processing hooks for drf-spectacular.
+OpenAPI extensions for drf-spectacular.
 
-This module customizes the generated schema so that any query parameter named
-"ordering" (coming from DRF's OrderingFilter) is represented as an enum with
-values "asc" and "desc".
+Ordering query parameters come from DRF's OrderingFilter. Accepted values are
+the view's ``ordering_fields``, optionally prefixed with ``-`` for descending
+order. This module documents that enum on each operation.
 """
 
-from typing import Any, Dict
+from drf_spectacular.extensions import OpenApiFilterExtension
+from drf_spectacular.plumbing import build_parameter_type
+from drf_spectacular.utils import OpenApiParameter
 
 
-def set_ordering_enum(
-    result: Dict[str, Any], generator: Any, request: Any, public: bool
-) -> Dict[str, Any]:
-    """
-    Replace schema for query parameter named "ordering" with enum ["asc", "desc"].
+class OrderingFieldExtension(OpenApiFilterExtension):
+    """Document ``?ordering=`` as the fields the view actually accepts."""
 
-    This is applied across all paths/operations that include the parameter.
-    """
-    enum_schema = {"type": "string", "enum": ["asc", "desc"]}
+    target_class = "rest_framework.filters.OrderingFilter"
+    match_subclasses = True
 
-    # First update any reusable component parameters named 'ordering'
-    try:
-        components_params = result.get("components", {}).get("parameters", {})
-        for _param_key, comp_param in components_params.items():
-            if (
-                isinstance(comp_param, dict)
-                and comp_param.get("name") == "ordering"
-                and comp_param.get("in") == "query"
-            ):
-                comp_param["schema"] = dict(enum_schema)
-    except Exception:
-        pass
-
-    # Then update inline/operation parameters or $ref to component params
-    paths = result.get("paths", {})
-    for _path, methods in paths.items():
-        if not isinstance(methods, dict):
-            continue
-        for _method, operation in methods.items():
-            if not isinstance(operation, dict):
-                continue
-            parameters = operation.get("parameters", [])
-            if not isinstance(parameters, list):
-                continue
-            for param in parameters:
-                # Inline parameter
-                if (
-                    isinstance(param, dict)
-                    and param.get("name") == "ordering"
-                    and param.get("in") == "query"
-                ):
-                    param["schema"] = dict(enum_schema)
-                    continue
-                # Parameter by $ref
-                if (
-                    isinstance(param, dict)
-                    and "$ref" in param
-                    and isinstance(param["$ref"], str)
-                ):
-                    ref = param["$ref"]
-                    if ref.startswith("#/components/parameters/"):
-                        key = ref.split("/")[-1]
-                        comp_param = (
-                            result.get("components", {}).get("parameters", {}).get(key)
-                        )
-                        if (
-                            isinstance(comp_param, dict)
-                            and comp_param.get("name") == "ordering"
-                            and comp_param.get("in") == "query"
-                        ):
-                            comp_param["schema"] = dict(enum_schema)
-    return result
+    def get_schema_operation_parameters(self, auto_schema, *args, **kwargs):
+        view = auto_schema.view
+        name = getattr(self.target, "ordering_param", None) or "ordering"
+        ordering_fields = getattr(view, "ordering_fields", None)
+        enum = None
+        if ordering_fields and ordering_fields != "__all__":
+            enum = []
+            for field in ordering_fields:
+                enum.append(str(field))
+                enum.append(f"-{field}")
+        description = (
+            "Which field to use when ordering the results. "
+            "Prefix the field name with '-' for descending order."
+        )
+        return [
+            build_parameter_type(
+                name=name,
+                schema={"type": "string"},
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=description,
+                enum=enum,
+            )
+        ]

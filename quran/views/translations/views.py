@@ -21,8 +21,9 @@ from quran.serializers import (
     TranslationListSerializer,
     TranslationCreateSerializer,
     TranslationUpdateSerializer,
-    AyahTranslationSerializer,
     AyahTranslationNestedSerializer,
+    AyahTranslationUpsertSerializer,
+    AyahTranslationDetailSerializer,
 )
 
 import json
@@ -34,7 +35,7 @@ import json
         parameters=[
             OpenApiParameter(
                 name="rasm_ol_mushaf",
-                type={"type": "string", "enum": ["hafs"]},
+                type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=True,
                 description="Slug of the Rasm Ol Mushaf to filter Translations by. Common value: 'hafs'. Any string is accepted. (e.g. 'hafs', 'warsh', etc.)",
@@ -73,7 +74,9 @@ class TranslationViewSet(viewsets.ModelViewSet):
         filters.SearchFilter,
         filters.OrderingFilter,
     ]
-    search_fields = ["text"]
+    # Translation has no text column. Search the translation's own text fields
+    # and the verse text stored on related ayah translations.
+    search_fields = ["source", "language", "ayah_translations__text"]
     ordering_fields = ["created_at"]
     pagination_class = CustomLimitOffsetPagination
     limited_fields = {"status": ["published"], "is_primary": [True, False]}
@@ -109,6 +112,9 @@ class TranslationViewSet(viewsets.ModelViewSet):
         language = self.request.query_params.get("language", None)
         if language is not None:
             queryset = queryset.filter(language=language)
+        # Searching related ayah text can duplicate a translation once per match.
+        if self.request.query_params.get("search"):
+            queryset = queryset.distinct()
         return queryset
 
     def get_serializer_class(self):
@@ -280,7 +286,16 @@ class TranslationViewSet(viewsets.ModelViewSet):
             "Returns a single AyahTranslation object for the given Translation id and Ayah id. URL: /translations/{translation_id}/ayahs/{ayah_id}/"
         ),
         methods=["GET"],
-        responses={200: AyahTranslationSerializer},
+        parameters=[
+            OpenApiParameter(
+                name="ayah_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the ayah.",
+            )
+        ],
+        responses={200: AyahTranslationDetailSerializer},
     )
     @action(detail=True, methods=["get"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
     def get_ayah_translation(self, request, *args, **kwargs) -> Response:
@@ -295,7 +310,7 @@ class TranslationViewSet(viewsets.ModelViewSet):
                 {"detail": "AyahTranslation not found for this translation and ayah."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        serializer = AyahTranslationSerializer(ayah_translation)
+        serializer = AyahTranslationDetailSerializer(ayah_translation)
         return Response(serializer.data)
 
     @extend_schema(
@@ -303,35 +318,39 @@ class TranslationViewSet(viewsets.ModelViewSet):
         description=(
             "Provide the ayah's id in the URL path and the translation's id as the primary resource path. Body requires only `text` (and optional `bismillah`). If an AyahTranslation already exists it will be updated, otherwise it will be created."
         ),
-        request={
-            "application/json": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string"},
-                    "bismillah": {"type": "boolean"},
-                },
-                "required": ["text"],
-            }
-        },
+        request=AyahTranslationUpsertSerializer,
         methods=["PUT", "POST"],
-        responses={201: AyahTranslationSerializer, 200: AyahTranslationSerializer},
+        parameters=[
+            OpenApiParameter(
+                name="ayah_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the ayah.",
+            )
+        ],
+        responses={201: AyahTranslationDetailSerializer, 200: AyahTranslationDetailSerializer},
     )
     @action(detail=True, methods=["put", "post"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
     def modify_ayah_translation(self, request, *args, **kwargs) -> Response:
         translation: Translation = self.get_object()
         ayah_id = kwargs.get("ayah_id")
-        serializer = AyahTranslationSerializer(
-            data=request.data, context={"request": request}
-        )
+        try:
+            ayah = Ayah.objects.get(id=ayah_id)
+        except Ayah.DoesNotExist:
+            return Response(
+                {"detail": "Ayah not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        serializer = AyahTranslationUpsertSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         text = serializer.validated_data.get("text")
         bismillah = serializer.validated_data.get("bismillah", None)
         ayah_translation, created = AyahTranslation.objects.update_or_create(
-            ayah__id=ayah_id,
+            ayah=ayah,
             translation=translation,
             defaults={"text": text, "bismillah": bismillah, "creator": request.user},
         )
-        output_serializer = AyahTranslationSerializer(ayah_translation)
+        output_serializer = AyahTranslationDetailSerializer(ayah_translation)
         return Response(
             output_serializer.data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,

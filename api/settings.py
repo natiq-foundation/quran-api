@@ -19,10 +19,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_NAME = os.path.basename(BASE_DIR)
 
 env = environ.Env()
-environ.Env.read_env(env_file=BASE_DIR.parent / ".env")
+# .env and .version live in the repository root (BASE_DIR), not the parent folder.
+# A missing file is ignored; an explicit environment variable still wins.
+environ.Env.read_env(env_file=BASE_DIR / ".env")
 
 # OR just add VERSION variable to the .env file for development purposes
-environ.Env.read_env(env_file=BASE_DIR.parent / ".version")
+environ.Env.read_env(env_file=BASE_DIR / ".version")
 
 # In case of seeing 0.0.0 this means there is something wrong with reading .version file
 API_VERSION = os.environ.get("VERSION", "0.0.0")
@@ -188,10 +190,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Natiq Quran API",
     "VERSION": API_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
-    # Postprocessing hooks to adjust generated OpenAPI schema
-    "POSTPROCESSING_HOOKS": [
-        "api.schema_hooks.set_ordering_enum",
-    ],
+    # Ordering query params are documented by OrderingFieldExtension in
+    # api.schema_hooks (imported from core.apps.CoreConfig.ready). Leaving this
+    # list empty keeps drf-spectacular from replacing it with the default enum
+    # postprocessor, which this project does not use.
+    "POSTPROCESSING_HOOKS": [],
     # Tag order and descriptions for the OpenAPI schema
     "TAGS": [
         {

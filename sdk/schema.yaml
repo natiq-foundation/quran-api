@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Natiq API
-  version: 0.0.0
+  version: 1.1.1
   description: Natiq Quran API
 paths:
   /auth/login/:
@@ -43,11 +43,6 @@ paths:
                 LoginResponseExample:
                   value:
                     token: knox_token_here
-                    user:
-                      username: testuser
-                      email: test@example.com
-                      first_name: Test
-                      last_name: User
                     expiry: '2024-12-31T23:59:59Z'
                   summary: Login Response Example
           description: ''
@@ -67,11 +62,7 @@ paths:
       - knoxApiToken: []
       responses:
         '204':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LogoutResponse'
-          description: ''
+          description: No response body
         '401':
           description: Authentication required
   /auth/logoutall/:
@@ -87,11 +78,7 @@ paths:
       - knoxApiToken: []
       responses:
         '204':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LogoutAllResponse'
-          description: ''
+          description: No response body
         '401':
           description: Authentication required
   /auth/register/:
@@ -115,8 +102,7 @@ paths:
                   password: yourpassword
                   password2: yourpassword
                   email: newuser@example.com
-                  first_name: New
-                  last_name: User
+                  display_name: New User
                 summary: Register Example
           application/x-www-form-urlencoded:
             schema:
@@ -140,15 +126,12 @@ paths:
                     user:
                       username: newuser
                       email: newuser@example.com
-                      first_name: New
-                      last_name: User
+                      display_name: New User
                     token: knox_token_here
                   summary: Register Response Example
           description: ''
         '400':
           description: Validation error or user already exists
-        '422':
-          description: Password validation failed
   /ayahs/:
     get:
       operationId: ayahs_list
@@ -157,7 +140,12 @@ paths:
       - in: query
         name: include_surah
         schema:
-          type: boolean
+          type: string
+          enum:
+          - every_ayah
+          - first_ayahs
+        description: When to embed the parent surah. 'first_ayahs' (default) includes
+          it only on ayah number 1. 'every_ayah' includes it on every ayah.
       - name: limit
         required: false
         in: query
@@ -174,15 +162,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -195,10 +183,24 @@ paths:
           type: string
           format: uuid
       - in: query
+        name: surah_number
+        schema:
+          type: integer
+        description: Filter ayahs by the parent surah number.
+      - in: query
         name: text
         schema:
           type: string
         description: Search ayahs by their text. Matches any word in the ayah (case-insensitive).
+      - in: query
+        name: text_format
+        schema:
+          type: string
+          enum:
+          - text
+          - word
+        description: Shape of the text field. 'text' (default) is a single string.
+          'word' is an array of {id, text, breakers?}.
       tags:
       - ayahs
       security:
@@ -255,6 +257,15 @@ paths:
         description: Slug of the Rasm Ol Mushaf to return on the ayah. If omitted,
           the associated rasm ol mushaf is left unchanged. (e.g. 'hafs', 'warsh',
           etc.)
+      - in: query
+        name: text_format
+        schema:
+          type: string
+          enum:
+          - text
+          - word
+        description: Shape of the text field. 'text' (default) is a single string.
+          'word' is an array of {id, text, breakers?}.
       tags:
       - ayahs
       security:
@@ -377,15 +388,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
@@ -399,6 +410,15 @@ paths:
         description: A search term.
         schema:
           type: string
+      - in: query
+        name: text_format
+        schema:
+          type: string
+          enum:
+          - text
+          - word
+        description: Shape of the text field. 'text' (default) is a single string.
+          'word' is an array of {id, text, breakers?}.
       tags:
       - ayahs
       security:
@@ -638,15 +658,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -824,15 +844,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -900,6 +920,8 @@ paths:
         name: transmission_id
         schema:
           type: string
+          format: uuid
+        description: id of the transmission.
         required: true
       tags:
       - mushafs
@@ -927,6 +949,8 @@ paths:
         name: transmission_id
         schema:
           type: string
+          format: uuid
+        description: id of the transmission.
         required: true
       tags:
       - mushafs
@@ -966,6 +990,8 @@ paths:
         name: transmission_id
         schema:
           type: string
+          format: uuid
+        description: id of the transmission.
         required: true
       tags:
       - mushafs
@@ -1224,22 +1250,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: {}
+                $ref: '#/components/schemas/NotificationOpenedResponse'
           description: ''
         '400':
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: {}
+                $ref: '#/components/schemas/NotificationOpenedError'
           description: ''
         '404':
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: {}
+                $ref: '#/components/schemas/NotificationOpenedMissing'
           description: ''
   /notifications/viewed/:
     get:
@@ -1256,8 +1279,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: {}
+                $ref: '#/components/schemas/NotificationViewedResponse'
           description: ''
   /profile/{id}/:
     get:
@@ -1343,15 +1365,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -1515,27 +1537,27 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - -recitation_date
+          - created_at
+          - recitation_date
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
           type: string
-          enum:
-          - hafs
         description: 'Short name of the Mushaf to filter Recitations by. Common value:
           ''hafs''. Any string is accepted. (e.g. ''hafs'', ''warsh'', etc.)'
         required: true
         examples:
-          U333:
-            value: u333
+          Hafs:
+            value: hafs
             summary: Most common
       - in: query
         name: reciter_id
@@ -1727,15 +1749,17 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - -recitation_date
+          - created_at
+          - recitation_date
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -1817,6 +1841,8 @@ paths:
         name: track_id
         schema:
           type: string
+          format: uuid
+        description: id of the track.
         required: true
       tags:
       - recitations
@@ -1845,6 +1871,8 @@ paths:
         name: track_id
         schema:
           type: string
+          format: uuid
+        description: id of the track.
         required: true
       tags:
       - recitations
@@ -1884,6 +1912,8 @@ paths:
         name: track_id
         schema:
           type: string
+          format: uuid
+        description: id of the track.
         required: true
       tags:
       - recitations
@@ -1909,15 +1939,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
@@ -2102,15 +2132,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -2182,6 +2212,8 @@ paths:
         name: name_id
         schema:
           type: string
+          format: uuid
+        description: id of the surah name.
         required: true
       tags:
       - surahs
@@ -2225,6 +2257,8 @@ paths:
         name: name_id
         schema:
           type: string
+          format: uuid
+        description: id of the surah name.
         required: true
       tags:
       - surahs
@@ -2262,29 +2296,23 @@ paths:
         description: Number of results to return per page.
         schema:
           type: integer
-      - in: query
-        name: mushaf
-        schema:
-          type: string
-          enum:
-          - hafs
-        description: 'Short name of the Mushaf to filter Takhtits by. Common value:
-          ''hafs''. Any string is accepted. (e.g. ''hafs'', ''warsh'', etc.)'
       - name: offset
         required: false
         in: query
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - -updated_at
+          - created_at
+          - updated_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
@@ -2481,15 +2509,17 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - -updated_at
+          - created_at
+          - updated_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
@@ -2535,7 +2565,7 @@ paths:
               properties:
                 ayah_id:
                   type: string
-                  format: id
+                  format: uuid
                   description: id of the ayah to link.
                 type:
                   type: string
@@ -2671,15 +2701,17 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - -updated_at
+          - created_at
+          - updated_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
@@ -2725,7 +2757,7 @@ paths:
               properties:
                 word_id:
                   type: string
-                  format: id
+                  format: uuid
                   description: id of the word to link.
                 type:
                   type: string
@@ -2902,21 +2934,19 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - in: query
         name: rasm_ol_mushaf
         schema:
           type: string
-          enum:
-          - hafs
         description: 'Slug of the Rasm Ol Mushaf to filter Translations by. Common
           value: ''hafs''. Any string is accepted. (e.g. ''hafs'', ''warsh'', etc.)'
         required: true
@@ -3103,15 +3133,15 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - name: ordering
-        required: false
-        in: query
-        description: Which field to use when ordering the results.
+      - in: query
+        name: ordering
         schema:
           type: string
           enum:
-          - asc
-          - desc
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
       - name: search
         required: false
         in: query
@@ -3146,6 +3176,8 @@ paths:
         name: ayah_id
         schema:
           type: string
+          format: uuid
+        description: id of the ayah.
         required: true
       - in: path
         name: id
@@ -3163,7 +3195,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslation'
+                $ref: '#/components/schemas/AyahTranslationDetail'
           description: ''
     post:
       operationId: translations_ayahs_create
@@ -3177,6 +3209,8 @@ paths:
         name: ayah_id
         schema:
           type: string
+          format: uuid
+        description: id of the ayah.
         required: true
       - in: path
         name: id
@@ -3191,14 +3225,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                text:
-                  type: string
-                bismillah:
-                  type: boolean
-              required:
-              - text
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+        required: true
       security:
       - knoxApiToken: []
       responses:
@@ -3206,13 +3240,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslation'
+                $ref: '#/components/schemas/AyahTranslationDetail'
           description: ''
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslation'
+                $ref: '#/components/schemas/AyahTranslationDetail'
           description: ''
     put:
       operationId: translations_ayahs_update
@@ -3226,6 +3260,8 @@ paths:
         name: ayah_id
         schema:
           type: string
+          format: uuid
+        description: id of the ayah.
         required: true
       - in: path
         name: id
@@ -3240,14 +3276,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                text:
-                  type: string
-                bismillah:
-                  type: boolean
-              required:
-              - text
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AyahTranslationUpsert'
+        required: true
       security:
       - knoxApiToken: []
       responses:
@@ -3255,13 +3291,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslation'
+                $ref: '#/components/schemas/AyahTranslationDetail'
           description: ''
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslation'
+                $ref: '#/components/schemas/AyahTranslationDetail'
           description: ''
   /translations/import/:
     post:
@@ -3498,7 +3534,7 @@ paths:
           description: ''
   /words/:
     get:
-      operationId: words_retrieve
+      operationId: words_list
       summary: List all Words in Ayahs
       parameters:
       - in: query
@@ -3507,13 +3543,44 @@ paths:
           type: string
           format: uuid
         description: id of the Ayah to filter Words by.
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: ordering
+        schema:
+          type: string
+          enum:
+          - -created_at
+          - created_at
+        description: Which field to use when ordering the results. Prefix the field
+          name with '-' for descending order.
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - words
       security:
       - knoxApiToken: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWordList'
+          description: ''
     post:
       operationId: words_create
       summary: Create a new Word record
@@ -3527,14 +3594,29 @@ paths:
           not provided in the body).
       tags:
       - words
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Word'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Word'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Word'
       security:
       - knoxApiToken: []
       responses:
         '201':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Word'
+          description: ''
   /words/{id}/:
     get:
-      operationId: words_retrieve_2
+      operationId: words_retrieve
       summary: Retrieve a specific Word by id
       parameters:
       - in: path
@@ -3550,7 +3632,11 @@ paths:
       - knoxApiToken: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Word'
+          description: ''
     put:
       operationId: words_update
       summary: Update an existing Word record
@@ -3564,11 +3650,26 @@ paths:
         required: true
       tags:
       - words
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Word'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Word'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Word'
       security:
       - knoxApiToken: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Word'
+          description: ''
     patch:
       operationId: words_partial_update
       summary: Partially update a Word record
@@ -3582,11 +3683,26 @@ paths:
         required: true
       tags:
       - words
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWord'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWord'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWord'
       security:
       - knoxApiToken: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Word'
+          description: ''
     delete:
       operationId: words_destroy
       summary: Delete a Word record
@@ -3632,10 +3748,38 @@ components:
           x-spec-enum-id: b727e9291417f420
           nullable: true
         text:
-          type: string
+          oneOf:
+          - type: string
+            description: Joined ayah text. Returned when text_format is 'text' (the
+              default).
+          - type: array
+            description: Per-word text. Returned when text_format is 'word'.
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                breakers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                    required:
+                    - name
+              required:
+              - id
+              - text
           readOnly: true
         breakers:
-          type: string
+          type: array
+          items:
+            $ref: '#/components/schemas/AyahCountedBreaker'
+          nullable: true
           readOnly: true
         is_bismillah:
           type: boolean
@@ -3645,7 +3789,7 @@ components:
           nullable: true
           readOnly: true
         surah_number:
-          type: string
+          type: integer
           readOnly: true
         length:
           type: integer
@@ -3755,6 +3899,16 @@ components:
       - rub
       - surah_id
       - surah_number
+    AyahCountedBreaker:
+      type: object
+      properties:
+        name:
+          type: string
+        number:
+          type: integer
+      required:
+      - name
+      - number
     AyahInSurah:
       type: object
       properties:
@@ -3782,7 +3936,32 @@ components:
         is_bismillah:
           type: boolean
         text:
-          type: string
+          oneOf:
+          - type: string
+            description: Joined ayah text. Returned when text_format is 'text' (the
+              default).
+          - type: array
+            description: Per-word text. Returned when text_format is 'word'.
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                breakers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                    required:
+                    - name
+              required:
+              - id
+              - text
           readOnly: true
       required:
       - id
@@ -3813,10 +3992,38 @@ components:
           x-spec-enum-id: b727e9291417f420
           nullable: true
         text:
-          type: string
+          oneOf:
+          - type: string
+            description: Joined ayah text. Returned when text_format is 'text' (the
+              default).
+          - type: array
+            description: Per-word text. Returned when text_format is 'word'.
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                breakers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                    required:
+                    - name
+              required:
+              - id
+              - text
           readOnly: true
         breakers:
-          type: string
+          type: array
+          items:
+            $ref: '#/components/schemas/AyahCountedBreaker'
+          nullable: true
           readOnly: true
         is_bismillah:
           type: boolean
@@ -3825,7 +4032,7 @@ components:
           - $ref: '#/components/schemas/SurahInAyah'
           readOnly: true
         surah_number:
-          type: string
+          type: integer
           readOnly: true
         length:
           type: integer
@@ -3833,8 +4040,8 @@ components:
           minimum: -2147483648
           description: Character count of the ayah text (joined words)
         rasm_ol_mushaf:
-          type: object
-          additionalProperties: {}
+          allOf:
+          - $ref: '#/components/schemas/Mushaf'
           nullable: true
           readOnly: true
         words:
@@ -3851,21 +4058,17 @@ components:
       - surah_number
       - text
       - words
-    AyahTranslation:
+    AyahTranslationDetail:
       type: object
       properties:
         id:
           type: string
           format: uuid
           readOnly: true
-        translation_id:
-          type: string
-          format: uuid
-          writeOnly: true
         ayah_id:
           type: string
           format: uuid
-          writeOnly: true
+          readOnly: true
         text:
           type: string
         bismillah:
@@ -3875,7 +4078,6 @@ components:
       - ayah_id
       - id
       - text
-      - translation_id
     AyahTranslationNested:
       type: object
       properties:
@@ -3887,10 +4089,26 @@ components:
           type: string
         bismillah:
           type: string
+          nullable: true
           readOnly: true
       required:
       - ayah_id
       - bismillah
+      - text
+    AyahTranslationUpsert:
+      type: object
+      description: |-
+        Body for creating or updating one ayah translation.
+
+        The translation id and ayah id come from the URL. ``bismillah`` is the
+        translated bismillah text, not a boolean.
+      properties:
+        text:
+          type: string
+        bismillah:
+          type: string
+          nullable: true
+      required:
       - text
     Group:
       type: object
@@ -3937,10 +4155,6 @@ components:
         token:
           type: string
           description: Authentication token
-        user:
-          allOf:
-          - $ref: '#/components/schemas/User'
-          description: User information
         expiry:
           type: string
           format: date-time
@@ -3948,23 +4162,6 @@ components:
       required:
       - expiry
       - token
-      - user
-    LogoutAllResponse:
-      type: object
-      properties:
-        detail:
-          type: string
-          description: Logout all confirmation message
-      required:
-      - detail
-    LogoutResponse:
-      type: object
-      properties:
-        detail:
-          type: string
-          description: Logout confirmation message
-      required:
-      - detail
     Mushaf:
       type: object
       properties:
@@ -4063,6 +4260,37 @@ components:
       - id
       - resource_action
       - resource_controller
+    NotificationOpenedError:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    NotificationOpenedMissing:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    NotificationOpenedResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    NotificationViewedResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+        updated:
+          type: integer
+      required:
+      - detail
+      - updated
     PaginatedAyahBreakersResponseList:
       type: array
       items:
@@ -4123,6 +4351,10 @@ components:
       type: array
       items:
         $ref: '#/components/schemas/WordBreakersResponse'
+    PaginatedWordList:
+      type: array
+      items:
+        $ref: '#/components/schemas/Word'
     PatchedAyah:
       type: object
       properties:
@@ -4148,10 +4380,38 @@ components:
           x-spec-enum-id: b727e9291417f420
           nullable: true
         text:
-          type: string
+          oneOf:
+          - type: string
+            description: Joined ayah text. Returned when text_format is 'text' (the
+              default).
+          - type: array
+            description: Per-word text. Returned when text_format is 'word'.
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                breakers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                    required:
+                    - name
+              required:
+              - id
+              - text
           readOnly: true
         breakers:
-          type: string
+          type: array
+          items:
+            $ref: '#/components/schemas/AyahCountedBreaker'
+          nullable: true
           readOnly: true
         is_bismillah:
           type: boolean
@@ -4161,7 +4421,7 @@ components:
           nullable: true
           readOnly: true
         surah_number:
-          type: string
+          type: integer
           readOnly: true
         length:
           type: integer
@@ -4282,7 +4542,9 @@ components:
           nullable: true
           readOnly: true
         account:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/ProvenanceAccount'
+          nullable: true
           readOnly: true
     PatchedRecitation:
       type: object
@@ -4335,6 +4597,21 @@ components:
           type: string
           format: date-time
           readOnly: true
+        reciter_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        mushaf_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        recitation_surahs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecitationSurah'
+          readOnly: true
     PatchedSurah:
       type: object
       properties:
@@ -4350,11 +4627,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
-          maximum: 2147483647
-          minimum: -2147483648
+          readOnly: true
         period:
           enum:
           - makki
@@ -4371,11 +4646,12 @@ components:
           type: string
           nullable: true
         number_of_ayahs:
-          type: string
+          type: integer
           readOnly: true
         bismillah:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
+          nullable: true
           readOnly: true
         sajdahs:
           type: array
@@ -4689,6 +4965,25 @@ components:
           items:
             $ref: '#/components/schemas/UserName'
           readOnly: true
+    PatchedWord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        ayah:
+          type: string
+          format: uuid
+        ayah_id:
+          type: string
+          format: uuid
+          writeOnly: true
+        texts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WordText'
+          readOnly: true
     Profile:
       type: object
       properties:
@@ -4739,13 +5034,27 @@ components:
           nullable: true
           readOnly: true
         account:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/ProvenanceAccount'
+          nullable: true
           readOnly: true
       required:
       - account
       - id
       - recipient
       - role
+    ProvenanceAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          nullable: true
+      required:
+      - display_name
+      - id
     ProvenanceAdd:
       type: object
       properties:
@@ -4808,11 +5117,29 @@ components:
           type: string
           format: date-time
           readOnly: true
+        reciter_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        mushaf_id:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        recitation_surahs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecitationSurah'
+          readOnly: true
       required:
       - created_at
       - id
+      - mushaf_id
+      - recitation_surahs
       - recitation_type
       - reciter_account
+      - reciter_account_id
       - total_duration
       - track_count
       - transmission
@@ -4863,6 +5190,7 @@ components:
         mushaf_id:
           type: string
           format: uuid
+          nullable: true
           readOnly: true
       required:
       - created_at
@@ -4881,10 +5209,12 @@ components:
           readOnly: true
         surah_id:
           type: string
+          format: uuid
           nullable: true
           readOnly: true
         file_url:
           type: string
+          nullable: true
           readOnly: true
         duration:
           type: string
@@ -4932,11 +5262,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
-          maximum: 2147483647
-          minimum: -2147483648
+          readOnly: true
         period:
           enum:
           - makki
@@ -4953,11 +5281,12 @@ components:
           type: string
           nullable: true
         number_of_ayahs:
-          type: string
+          type: integer
           readOnly: true
         bismillah:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
+          nullable: true
           readOnly: true
         sajdahs:
           type: array
@@ -4968,7 +5297,6 @@ components:
       - bismillah
       - id
       - mushaf_id
-      - names
       - number
       - number_of_ayahs
       - sajdahs
@@ -4979,6 +5307,7 @@ components:
           type: boolean
         text:
           type: string
+          nullable: true
       required:
       - is_ayah
       - text
@@ -4997,11 +5326,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SurahName'
-          readOnly: true
         number:
           type: integer
-          maximum: 2147483647
-          minimum: -2147483648
+          readOnly: true
         period:
           enum:
           - makki
@@ -5018,11 +5345,12 @@ components:
           type: string
           nullable: true
         number_of_ayahs:
-          type: string
+          type: integer
           readOnly: true
         bismillah:
           allOf:
           - $ref: '#/components/schemas/SurahBismillah'
+          nullable: true
           readOnly: true
         sajdahs:
           type: array
@@ -5039,7 +5367,6 @@ components:
       - bismillah
       - id
       - mushaf_id
-      - names
       - number
       - number_of_ayahs
       - sajdahs
@@ -5155,16 +5482,22 @@ components:
           readOnly: true
         surah_id:
           type: string
+          format: uuid
           nullable: true
           readOnly: true
         file_url:
           type: string
+          nullable: true
           readOnly: true
         words_timestamps:
-          type: string
+          type: array
+          items:
+            $ref: '#/components/schemas/WordTimestamp'
           readOnly: true
         ayahs_timestamps:
-          type: string
+          type: array
+          items:
+            type: string
           readOnly: true
         created_at:
           type: string
@@ -5442,6 +5775,7 @@ components:
         rasm_ol_mushaf_id:
           type: string
           format: uuid
+          writeOnly: true
         translator_id:
           type: string
           format: uuid
@@ -6289,16 +6623,12 @@ components:
           type: string
           format: uuid
           readOnly: true
-        ayah:
-          type: string
-          format: uuid
         texts:
           type: array
           items:
             $ref: '#/components/schemas/WordText'
           readOnly: true
       required:
-      - ayah
       - id
       - texts
     WordBreakerDetailResponse:
@@ -6341,6 +6671,22 @@ components:
       required:
       - id
       - text
+    WordTimestamp:
+      type: object
+      properties:
+        start:
+          type: string
+        end:
+          type: string
+          nullable: true
+        word_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - end
+      - start
+      - word_id
   securitySchemes:
     knoxApiToken:
       type: apiKey

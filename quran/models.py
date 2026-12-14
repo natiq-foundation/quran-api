@@ -217,22 +217,23 @@ class Ayah(models.Model):
 
     def calculate_length(self) -> int:
         """Calculate the character count of the ayah text by joining all words."""
-        words = self.words.all().order_by("id")
-        if not words.exists():
+        parts = []
+        for word in self.words.all().order_by("id"):
+            word_text = word.word_texts.first()
+            if word_text and word_text.text:
+                parts.append(word_text.text)
+        if not parts:
             return 0
-
-        text = ""
-        for word in words:
-            if word.word_texts.exists():
-                text = text.join(word.word_texts.first().text)
-
-        return len(text)
+        return len(" ".join(parts))
 
     def save(self, *args, **kwargs) -> None:
         """Override save to automatically calculate and update length."""
-        # Only calculate length if the ayah already has a primary key (is saved)
-        if self.pk:
-            self.length = self.calculate_length()
+        # uuidv7 is a database default, so pk can already be set on an unsaved
+        # row. _state.adding is what distinguishes INSERT from UPDATE.
+        if not self._state.adding:
+            update_fields = kwargs.get("update_fields")
+            if update_fields is None or "length" in update_fields:
+                self.length = self.calculate_length()
         super().save(*args, **kwargs)
 
 

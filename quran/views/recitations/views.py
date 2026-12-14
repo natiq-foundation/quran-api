@@ -39,11 +39,11 @@ from datetime import timedelta
         parameters=[
             OpenApiParameter(
                 name="rasm_ol_mushaf",
-                type={"type": "string", "enum": ["hafs"]},
+                type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=True,
                 description="Short name of the Mushaf to filter Recitations by. Common value: 'hafs'. Any string is accepted. (e.g. 'hafs', 'warsh', etc.)",
-                examples=[OpenApiExample("u333", value="u333", summary="Most common")],
+                examples=[OpenApiExample("hafs", value="hafs", summary="Most common")],
             ),
             OpenApiParameter(
                 name="reciter_id",
@@ -353,6 +353,15 @@ class RecitationViewSet(viewsets.ModelViewSet):
         methods=["GET"],
         summary="Retrieve a single Track for this Recitation",
         request=None,
+        parameters=[
+            OpenApiParameter(
+                name="track_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the track.",
+            )
+        ],
         responses={200: TrackDetailSerializer},
     )
     @extend_schema(
@@ -371,12 +380,30 @@ class RecitationViewSet(viewsets.ModelViewSet):
                 },
             },
         },
+        parameters=[
+            OpenApiParameter(
+                name="track_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the track.",
+            )
+        ],
         responses={200: TrackDetailSerializer},
     )
     @extend_schema(
         methods=["DELETE"],
         summary="Delete a Track for this Recitation",
         request=None,
+        parameters=[
+            OpenApiParameter(
+                name="track_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the track.",
+            )
+        ],
         responses={204: None},
     )
     @action(

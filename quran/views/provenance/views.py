@@ -38,13 +38,9 @@ class ProvenanceViewSet(viewsets.ModelViewSet):
         return ProvenanceSerializer
 
     def update(self, request, *args, **kwargs) -> Response:
-        try:
-            provenance_id = kwargs.get("id")
-            provenance = Provenance.objects.get(id=provenance_id)
-        except Provenance.DoesNotExist:
-            return Response(
-                {"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+        # get_object() enforces IsCreatorOrReadOnly. A direct objects.get()
+        # skipped that check for anyone who only had change_provenance.
+        provenance = self.get_object()
 
         if provenance.child_provenance:
             provenance.child_provenance.delete()

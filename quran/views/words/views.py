@@ -57,7 +57,8 @@ class WordViewSet(viewsets.ModelViewSet):
         filters.SearchFilter,
         filters.OrderingFilter,
     ]
-    search_fields = ["text"]
+    # Word text lives on the related WordText rows, not on Word itself.
+    search_fields = ["word_texts__text"]
     ordering_fields = ["created_at"]
     pagination_class = CustomLimitOffsetPagination
     lookup_field = "id"
@@ -69,8 +70,9 @@ class WordViewSet(viewsets.ModelViewSet):
         return None
 
     def get_queryset(self):
-        word_fields = ["id", "ayah", "word_texts", "creator"]
-        queryset = Word.objects.select_related("ayah").only(*word_fields)
+        queryset = Word.objects.select_related("ayah", "creator").prefetch_related(
+            "word_texts"
+        )
         ayah_id = self.request.query_params.get("ayah_id", None)
         if ayah_id is not None:
             queryset = queryset.filter(ayah__id=ayah_id)

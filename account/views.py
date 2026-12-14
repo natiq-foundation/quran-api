@@ -28,22 +28,14 @@ from rest_framework import serializers
 
 # Response schemas for authentication endpoints
 class LoginResponseSerializer(serializers.Serializer):
+    # Knox returns only the token and its expiry unless REST_KNOX["USER_SERIALIZER"] is set.
     token = serializers.CharField(help_text="Authentication token")
-    user = UserSerializer(help_text="User information")
     expiry = serializers.DateTimeField(help_text="Token expiry time")
 
 
 class RegisterResponseSerializer(serializers.Serializer):
     user = UserSerializer(help_text="User information")
     token = serializers.CharField(help_text="Authentication token")
-
-
-class LogoutResponseSerializer(serializers.Serializer):
-    detail = serializers.CharField(help_text="Logout confirmation message")
-
-
-class LogoutAllResponseSerializer(serializers.Serializer):
-    detail = serializers.CharField(help_text="Logout all confirmation message")
 
 
 @extend_schema_view(
@@ -66,12 +58,6 @@ class LogoutAllResponseSerializer(serializers.Serializer):
                 "Login Response Example",
                 value={
                     "token": "knox_token_here",
-                    "user": {
-                        "username": "testuser",
-                        "email": "test@example.com",
-                        "first_name": "Test",
-                        "last_name": "User",
-                    },
                     "expiry": "2024-12-31T23:59:59Z",
                 },
                 response_only=True,
@@ -104,7 +90,6 @@ class AuthViewSet(viewsets.GenericViewSet):
         responses={
             201: RegisterResponseSerializer,
             400: OpenApiResponse(description="Validation error or user already exists"),
-            422: OpenApiResponse(description="Password validation failed"),
         },
         examples=[
             OpenApiExample(
@@ -114,8 +99,7 @@ class AuthViewSet(viewsets.GenericViewSet):
                     "password": "yourpassword",
                     "password2": "yourpassword",
                     "email": "newuser@example.com",
-                    "first_name": "New",
-                    "last_name": "User",
+                    "display_name": "New User",
                 },
                 request_only=True,
             ),
@@ -125,8 +109,7 @@ class AuthViewSet(viewsets.GenericViewSet):
                     "user": {
                         "username": "newuser",
                         "email": "newuser@example.com",
-                        "first_name": "New",
-                        "last_name": "User",
+                        "display_name": "New User",
                     },
                     "token": "knox_token_here",
                 },
@@ -155,21 +138,20 @@ class AuthViewSet(viewsets.GenericViewSet):
 from knox.views import LogoutView as KnoxLogoutView
 
 
+class EmptySerializer(serializers.Serializer):
+    """Placeholder so APIViews without a body still have a named schema component."""
+
+
 class LogoutView(KnoxLogoutView):
+    serializer_class = EmptySerializer
+
     @extend_schema(
         summary="Logout current user",
         description="Invalidate the current user's authentication token. The user will need to login again to access protected endpoints.",
         responses={
-            204: LogoutResponseSerializer,
+            204: None,
             401: OpenApiResponse(description="Authentication required"),
         },
-        examples=[
-            OpenApiExample(
-                "Logout Response Example",
-                value={"detail": "Successfully logged out."},
-                response_only=True,
-            )
-        ],
     )
     def post(self, request, *args, **kwargs) -> Response:
         return super().post(request, *args, **kwargs)
@@ -180,20 +162,15 @@ from knox.views import LogoutAllView as KnoxLogoutAllView
 
 
 class LogoutAllView(KnoxLogoutAllView):
+    serializer_class = EmptySerializer
+
     @extend_schema(
         summary="Logout from all devices",
         description="Invalidate all authentication tokens for the current user across all devices. The user will need to login again on any device to access protected endpoints.",
         responses={
-            204: LogoutAllResponseSerializer,
+            204: None,
             401: OpenApiResponse(description="Authentication required"),
         },
-        examples=[
-            OpenApiExample(
-                "Logout All Response Example",
-                value={"detail": "Successfully logged out from all devices."},
-                response_only=True,
-            )
-        ],
     )
     def post(self, request, *args, **kwargs) -> Response:
         return super().post(request, *args, **kwargs)
@@ -213,7 +190,6 @@ class RegisterView(APIView):
         responses={
             201: RegisterResponseSerializer,
             400: OpenApiResponse(description="Validation error or user already exists"),
-            422: OpenApiResponse(description="Password validation failed"),
         },
         examples=[
             OpenApiExample(
@@ -223,8 +199,7 @@ class RegisterView(APIView):
                     "password": "yourpassword",
                     "password2": "yourpassword",
                     "email": "newuser@example.com",
-                    "first_name": "New",
-                    "last_name": "User",
+                    "display_name": "New User",
                 },
                 request_only=True,
             ),
@@ -234,8 +209,7 @@ class RegisterView(APIView):
                     "user": {
                         "username": "newuser",
                         "email": "newuser@example.com",
-                        "first_name": "New",
-                        "last_name": "User",
+                        "display_name": "New User",
                     },
                     "token": "knox_token_here",
                 },

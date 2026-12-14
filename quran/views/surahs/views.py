@@ -176,8 +176,18 @@ class SurahViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         methods=["POST"],
+        operation_id="surahs_names_create_2",
         summary="Update a name for this Surah",
         request=SurahNameSerializer,
+        parameters=[
+            OpenApiParameter(
+                name="name_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the surah name.",
+            )
+        ],
         responses={
             200: {
                 "type": "object",
@@ -189,6 +199,15 @@ class SurahViewSet(viewsets.ModelViewSet):
         methods=["DELETE"],
         summary="Delete a name for this Surah",
         request=None,
+        parameters=[
+            OpenApiParameter(
+                name="name_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description="id of the surah name.",
+            )
+        ],
         responses={
             200: {
                 "type": "object",
