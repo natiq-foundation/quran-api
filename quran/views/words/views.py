@@ -12,6 +12,7 @@ from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, Word
 from quran.serializers import WordSerializer
+from quran.visibility import restrict_to_visible_mushafs
 
 
 @extend_schema_view(
@@ -76,7 +77,9 @@ class WordViewSet(viewsets.ModelViewSet):
         ayah_id = self.request.query_params.get("ayah_id", None)
         if ayah_id is not None:
             queryset = queryset.filter(ayah__id=ayah_id)
-        return queryset
+        return restrict_to_visible_mushafs(
+            queryset, self.request.user, surah_lookup="ayah__surah"
+        )
 
     def create(self, request, *args, **kwargs) -> Response:
         data = request.data.copy()

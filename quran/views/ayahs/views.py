@@ -14,6 +14,7 @@ from drf_spectacular.utils import (
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Surah, Ayah
+from quran.visibility import restrict_to_visible_mushafs, visible_mushafs
 from quran.serializers import AyahSerializer, AyahSerializerView, AyahAddSerializer
 from django.db.models import Max, Min
 import random
@@ -153,7 +154,9 @@ class AyahViewSet(viewsets.ModelViewSet):
                 words__word_texts__text__icontains=text
             ).distinct()
 
-        return queryset
+        return restrict_to_visible_mushafs(
+            queryset, self.request.user, surah_lookup="surah"
+        )
 
     @extend_schema(
         summary="Get random Ayah(s)",
@@ -188,12 +191,19 @@ class AyahViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=["get"], url_path="random")
     def random(self, request, *args, **kwargs) -> Response:
-        ayahs = Ayah.objects.order_by("id")
+        ayahs = Ayah.objects.all()
         mushaf_slug = request.query_params.get("rasm_ol_mushaf")
         if mushaf_slug:
             ayahs = ayahs.filter(
-                rom_ayahs_ayah__rom_surah__rasm_ol_mushaf__slug=mushaf_slug
+                rom_ayahs_ayah__rom_surah__rasm_ol_mushaf__in=visible_mushafs(
+                    request.user
+                ).filter(slug=mushaf_slug)
             ).distinct()
+        else:
+            ayahs = restrict_to_visible_mushafs(
+                ayahs, request.user, surah_lookup="surah"
+            )
+        ayahs = ayahs.order_by("id")
         ayah_ids = list(ayahs.values_list("id", flat=True))
         total = len(ayah_ids)
         if total == 0:
@@ -249,7 +259,9 @@ class AyahViewSet(viewsets.ModelViewSet):
             context["rasm_ol_mushaf"] = rasm_ol_mushaf
         return context
 
-    def get_serializer_class(self) -> type[AyahAddSerializer] | type[AyahSerializer] | type[AyahSerializerView]:
+    def get_serializer_class(
+        self,
+    ) -> type[AyahAddSerializer] | type[AyahSerializer] | type[AyahSerializerView]:
         if self.action == "retrieve":
             return AyahSerializerView
         if self.action == "create":
