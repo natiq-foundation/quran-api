@@ -212,8 +212,8 @@ class TakhtitViewSet(viewsets.ModelViewSet):
     @ayahs_breakers.mapping.post
     def add_ayahs_breaker(self, request, id=None) -> Response:
         takhtit = self.get_object()
-        data = request.data.copy()
-        ayah_id = data.pop("ayah_id", None)
+        data = request.data
+        ayah_id = data.get("ayah_id")
         breaker_type = data.get("type")
         if not ayah_id:
             return Response(
@@ -237,11 +237,18 @@ class TakhtitViewSet(viewsets.ModelViewSet):
             return Response(
                 {"detail": "Ayah not found."}, status=status.HTTP_404_NOT_FOUND
             )
-        data["takhtit"] = takhtit.pk
-        data["ayah"] = ayah.pk
-        serializer = AyahBreakerSerializer(data=data, context={"request": request})
+        if not ayah.surah.rom_surahs_surah.filter(
+            rasm_ol_mushaf_id=takhtit.rasm_ol_mushaf_id
+        ).exists():
+            return Response(
+                {"detail": "Ayah does not belong to this takhtit's mushaf."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = AyahBreakerSerializer(
+            data={"type": breaker_type}, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        serializer.save(takhtit=takhtit, ayah=ayah)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
