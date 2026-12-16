@@ -387,7 +387,7 @@ class RecitationTrackTests(QuranAPITestCase):
         self.assertEqual(response.data["ayahs_timestamps"], ["00:00:02.000"])
         self.assertEqual(RecitationSurahTimestamp.objects.count(), 2)
 
-    def test_invalid_timestamp_entry_does_not_persist_a_track(self):
+    def test_invalid_timestamp_entry_is_skipped_and_the_track_is_saved(self):
         before = RecitationSurah.objects.count()
         response = self.client.post(
             self.track_url(),
@@ -398,8 +398,12 @@ class RecitationTrackTests(QuranAPITestCase):
             },
             format="multipart",
         )
-        self.assert_status(response, status.HTTP_400_BAD_REQUEST, "bad timestamp")
-        self.assertEqual(RecitationSurah.objects.count(), before)
+        self.assert_status(response, status.HTTP_201_CREATED, "bad timestamp")
+        self.assertEqual(RecitationSurah.objects.count(), before + 1)
+        track = RecitationSurah.objects.get(pk=response.data["id"])
+        self.assertEqual(track.recitation_id, self.recitation.id)
+        self.assertEqual(track.surah_id, self.world.surah.id)
+        self.assertEqual(response.data["words_timestamps"], [])
         self.assertEqual(RecitationSurahTimestamp.objects.count(), 0)
 
     def test_missing_file_unknown_surah_and_invalid_audio(self):
@@ -447,14 +451,15 @@ class RecitationTrackTests(QuranAPITestCase):
         self.assert_status(invalid_audio, status.HTTP_400_BAD_REQUEST, "audio")
         self.assertEqual(RecitationSurah.objects.count(), before)
 
-    def test_reupload_replaces_the_file_and_duration(self):
+    def test_second_post_keeps_the_existing_file(self):
         first = self.client.post(
             self.track_url(),
             {"file": mp3_file("first.mp3"), "surah_id": str(self.world.surah.id)},
             format="multipart",
         )
         self.assert_status(first, status.HTTP_201_CREATED, "first")
-        first_file = RecitationSurah.objects.get(pk=first.data["id"]).file_id
+        first_track = RecitationSurah.objects.get(pk=first.data["id"])
+        first_file = first_track.file_id
         self.mp3.stop()
         self.mp3 = patch("quran.views.recitations.views.MP3", return_value=FakeAudio(9))
         self.mp3.start()
@@ -465,9 +470,11 @@ class RecitationTrackTests(QuranAPITestCase):
         )
         self.assert_status(second, status.HTTP_201_CREATED, "second")
         track = RecitationSurah.objects.get(recitation=self.recitation, surah=self.world.surah)
-        self.assertNotEqual(track.file_id, first_file)
-        self.assertEqual(track.file.upload_name, "second.mp3")
-        self.assertEqual(track.duration, timedelta(seconds=9))
+        self.assertEqual(track.id, first_track.id)
+        self.assertEqual(str(second.data["id"]), str(first_track.id))
+        self.assertEqual(track.file_id, first_file)
+        self.assertEqual(track.file.upload_name, "first.mp3")
+        self.assertEqual(track.duration, timedelta(seconds=3.5))
         self.assertEqual(RecitationSurah.objects.filter(recitation=self.recitation).count(), 1)
 
     def test_word_without_text_still_uploads(self):
