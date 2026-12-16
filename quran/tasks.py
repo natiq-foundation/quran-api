@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 @shared_task(bind=True, serializer="json", name="forced-alignment-result")
 def forced_alignment_result(self, words_timestamps) -> str:
+    additional = None
     try:
         response = requests.get(words_timestamps, timeout=30)
         response.raise_for_status()
@@ -43,16 +44,14 @@ def forced_alignment_result(self, words_timestamps) -> str:
                 "Additional data is not found in the downloaded words_timestamps data!"
             )
 
-        recitation_uuid = additional.get("recitation_uuid")
-        surah_uuid = additional.get("surah_uuid")
-        file_s3_uuid = additional.get("file_s3_uuid")
-        word_uuids = additional.get("word_uuids")
+        recitation_id = additional.get("recitation_id")
+        surah_id = additional.get("surah_id")
+        file_s3_id = additional.get("file_s3_id")
+        word_ids = additional.get("word_ids")
         user_id = additional.get("user_id")
 
-        if not recitation_uuid or not surah_uuid:
-            raise ValueError(
-                "recitation_uuid and surah_uuid are required in additional"
-            )
+        if not recitation_id or not surah_id:
+            raise ValueError("recitation_id and surah_id are required in additional")
 
         # words_timestamps is now expected to be a URL returning JSON: { "results": [ ... ] }
         if not isinstance(words_timestamps, str):
@@ -61,6 +60,7 @@ def forced_alignment_result(self, words_timestamps) -> str:
             )
 
         # Extract list from { "results": [...] }
+        # Each result uses numeric "start" / "end" offsets in seconds.
         words_timestamps_data = payload.get("results")
         if not isinstance(words_timestamps_data, list):
             raise ValueError(
@@ -68,21 +68,21 @@ def forced_alignment_result(self, words_timestamps) -> str:
             )
 
         try:
-            recitation = Recitation.objects.get(uuid=recitation_uuid)
+            recitation = Recitation.objects.get(id=recitation_id)
         except Recitation.DoesNotExist:
-            raise ValueError(f"Recitation with uuid {recitation_uuid} not found")
+            raise ValueError(f"Recitation with id {recitation_id} not found")
 
         try:
-            surah = Surah.objects.get(uuid=surah_uuid)
+            surah = Surah.objects.get(id=surah_id)
         except Surah.DoesNotExist:
-            raise ValueError(f"Surah with uuid {surah_uuid} not found")
+            raise ValueError(f"Surah with id {surah_id} not found")
 
         file_obj = None
-        if file_s3_uuid:
+        if file_s3_id:
             from core.models import File
 
             try:
-                file_obj = File.objects.get(s3_uuid=file_s3_uuid)
+                file_obj = File.objects.get(s3_uuid=file_s3_id)
             except File.DoesNotExist:
                 pass
 
@@ -95,48 +95,58 @@ def forced_alignment_result(self, words_timestamps) -> str:
         if file_obj and not recitation_surah.file_id:
             recitation_surah.file = file_obj
             recitation_surah.save(update_fields=["file"])
-        if word_uuids:
-            words = list(
-                Word.objects.filter(uuid__in=word_uuids).order_by("ayah__number", "id")
-            )
+
+        if word_ids:
+            words_by_id = {
+                str(word.id): word for word in Word.objects.filter(id__in=word_ids)
+            }
+            # Keep the order sent by the upload. The aligner returns one entry
+            # per word of the text built from this same list. Unresolved ids
+            # stay as holes so later words are not shifted onto earlier results.
+            words = [words_by_id.get(str(word_id)) for word_id in word_ids]
         else:
             words = list(
                 Word.objects.filter(ayah__surah=surah).order_by("ayah__number", "id")
             )
 
-        if not words:
-            raise ValueError(f"No words found for surah {surah_uuid}")
+        if not any(words):
+            raise ValueError(f"No words found for surah {surah_id}")
 
-        word_idx = 0
+        result_count = len(words_timestamps_data)
+        unresolved = sum(word is None for word in words)
+        if len(words) != result_count or unresolved:
+            logger.warning(
+                "Forced alignment for recitation %s has %s word slots "
+                "(%s unresolved) and %s results; aligning overlapping positions",
+                recitation_id,
+                len(words),
+                unresolved,
+                result_count,
+            )
+
         timestamp_objs = []
 
         with transaction.atomic():
-            for word_data in words_timestamps_data:
-                while word_idx < len(words) and words[word_idx].text != word_data.get(
-                    "text"
-                ):
-                    word_idx += 1
+            for word_obj, word_data in zip(words, words_timestamps_data):
+                if word_obj is None:
+                    continue
+                start_time = (
+                    datetime.min + timedelta(seconds=word_data["start"])
+                ).time()
+                end_time = (
+                    (datetime.min + timedelta(seconds=word_data["end"])).time()
+                    if word_data.get("end")
+                    else None
+                )
 
-                if word_idx < len(words):
-                    word_obj = words[word_idx]
-                    start_time = (
-                        datetime.min + timedelta(seconds=word_data["start"])
-                    ).time()
-                    end_time = (
-                        (datetime.min + timedelta(seconds=word_data["end"])).time()
-                        if word_data.get("end")
-                        else None
+                timestamp_objs.append(
+                    RecitationSurahTimestamp(
+                        recitation_surah=recitation_surah,
+                        start_time=start_time,
+                        end_time=end_time,
+                        word=word_obj,
                     )
-
-                    timestamp_objs.append(
-                        RecitationSurahTimestamp(
-                            recitation_surah=recitation_surah,
-                            start_time=start_time,
-                            end_time=end_time,
-                            word=word_obj,
-                        )
-                    )
-                    word_idx += 1
+                )
 
             if timestamp_objs:
                 RecitationSurahTimestamp.objects.bulk_create(timestamp_objs)
@@ -149,37 +159,44 @@ def forced_alignment_result(self, words_timestamps) -> str:
                     user=user,
                     resource_controller="recitations",
                     resource_action="",
-                    resource_uuid=recitation.uuid,
+                    resource_uuid=recitation.id,
                     status=Notification.STATUS_NOTHING,
                     description=f"Recitation timestamps generated",
-                    message=f"Recitation timestamps generated for recitation {recitation.uuid}.",
+                    message=(
+                        f"Recitation timestamps generated for recitation {recitation.id}."
+                    ),
                     message_type=Notification.MESSAGE_TYPE_SUCCESS,
                 )
             except Exception:
-                pass
+                logger.exception(
+                    "Failed to create success notification for recitation %s",
+                    recitation.id,
+                )
 
         return f"Timestamps generated successfully for {len(timestamp_objs)} words"
 
     except Exception as e:
-        if additional.get("user_id"):
+        logger.exception("Failed to generate recitation timestamps")
+        user_id = additional.get("user_id") if isinstance(additional, dict) else None
+        if user_id:
             try:
                 User = get_user_model()
-                user = User.objects.get(id=additional["user_id"])
-                recitation_uuid = additional.get("recitation_uuid", "unknown")
+                user = User.objects.get(id=user_id)
+                recitation_id = additional.get("recitation_id")
                 Notification.objects.create(
                     user=user,
                     resource_controller="quran.tasks.forced_alignment_result",
                     resource_action="",
-                    resource_uuid=(
-                        recitation_uuid if isinstance(recitation_uuid, str) else None
-                    ),
+                    resource_uuid=recitation_id or None,
                     status=Notification.STATUS_NOTHING,
                     description=f"Failed to generate recitation timestamps",
                     message=f"Failed to generate recitation timestamps: {str(e)}",
                     message_type=Notification.MESSAGE_TYPE_FAILED,
                 )
             except Exception:
-                pass
+                logger.exception(
+                    "Failed to create failure notification for forced alignment"
+                )
 
         return f"Failed to generate timestamps: {str(e)}"
 

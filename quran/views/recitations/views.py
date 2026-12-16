@@ -237,7 +237,7 @@ class RecitationViewSet(viewsets.ModelViewSet):
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
         audio = MP3(file_obj)
-        track_duration = timedelta(audio.info.length)
+        track_duration = timedelta(seconds=audio.info.length)
 
         try:
             surah = Surah.objects.get(id=surah_id)
