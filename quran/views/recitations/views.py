@@ -17,8 +17,6 @@ from core.pagination import CustomLimitOffsetPagination
 from quran.models import (
     Recitation,
     Surah,
-    Ayah,
-    AyahTranslation,
     RecitationSurah,
     RecitationSurahTimestamp,
     Word,
@@ -146,14 +144,18 @@ class RecitationViewSet(viewsets.ModelViewSet):
             )
         status_value = request.data.get("status")
         if status_value == "pending_review":
-            ayah_count = Ayah.objects.filter(surah__mushaf=instance.mushaf).count()
-            ayah_translation_count = AyahTranslation.objects.filter(
-                translation__mushaf=instance.mushaf
-            ).count()
-            if ayah_translation_count != ayah_count:
+            mushaf = instance.transmission.rasm_ol_mushaf
+            surah_count = Surah.objects.filter(
+                rom_surahs_surah__rasm_ol_mushaf=mushaf
+            ).distinct().count()
+            track_count = Surah.objects.filter(
+                rom_surahs_surah__rasm_ol_mushaf=mushaf,
+                recitation_surahs__recitation=instance,
+            ).distinct().count()
+            if surah_count == 0 or track_count < surah_count:
                 return Response(
                     {
-                        "detail": f"Recitation is incomplete: {ayah_translation_count} of {ayah_count} ayahs translated."
+                        "detail": f"Recitation is incomplete: {track_count} of {surah_count} surahs have audio."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
