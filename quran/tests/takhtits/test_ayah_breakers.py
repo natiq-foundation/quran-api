@@ -31,7 +31,7 @@ from quran.models import (
     Surah,
     Takhtit,
 )
-from quran.tests import create_user, grant, unique
+from quran.tests.utils import create_user, grant, unique
 
 
 def make_mushaf(creator, label):
