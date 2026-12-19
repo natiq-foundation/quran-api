@@ -1,7 +1,7 @@
 """HTTP coverage for word reads, writes, and ayah length side effects.
 
-Write permissions and visibility live in ``quran.tests`` and
-``quran.tests_visibility``.
+Write permissions and visibility live in ``quran.tests.permissions`` and
+``quran.tests.visibility.test_visibility``.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -15,8 +15,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from quran.models import Word, WordText
-from quran.tests import create_user
-from quran.view_test_utils import QuranAPITestCase, editor, manuscript
+from quran.tests.utils import create_user
+from quran.tests.utils import QuranAPITestCase, editor, manuscript
 
 
 def add_word(creator, ayah, transmission, text):

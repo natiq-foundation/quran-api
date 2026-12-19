@@ -1,6 +1,6 @@
 """HTTP coverage for provenance chains.
 
-Write permissions for the viewset live in ``quran.tests``. The list
+Write permissions for the viewset live in ``quran.tests.permissions``. The list
 queryset only returns a root provenance that already has a child.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
@@ -15,8 +15,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from quran.models import Provenance
-from quran.tests import create_user
-from quran.view_test_utils import QuranAPITestCase, editor
+from quran.tests.utils import create_user
+from quran.tests.utils import QuranAPITestCase, editor
 
 
 def chain(owner, *roles):

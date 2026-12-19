@@ -1,8 +1,8 @@
 """HTTP coverage for mushaf reads, writes, import, and transmission collection.
 
-Permission matrices for the mushaf CRUD routes live in ``quran.tests``.
-Transmission detail scoping lives in ``quran.tests_transmission``.
-Mushaf list visibility lives in ``quran.tests_visibility``.
+Permission matrices for the mushaf CRUD routes live in ``quran.tests.permissions``.
+Transmission detail scoping lives in ``quran.tests.mushafs.test_transmissions``.
+Mushaf list visibility lives in ``quran.tests.visibility.test_visibility``.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -20,8 +20,8 @@ from knox.models import AuthToken
 from rest_framework import status
 
 from quran.models import RasmOlMushaf, RomSurahs, Status, Surah, Transmission
-from quran.tests import ANONYMOUS_WRITE_STATUSES, create_user, unique
-from quran.view_test_utils import (
+from quran.tests.utils import ANONYMOUS_WRITE_STATUSES, create_user, unique
+from quran.tests.utils import (
     QuranAPITestCase,
     editor,
     link_surah,
@@ -528,7 +528,7 @@ class MushafTransmissionCollectionTests(QuranAPITestCase):
         body = {"slug": unique("extra")[:50], "name": "Extra reading"}
         self.owner = editor("tx-owner-change", ("rasmolmushaf", "change"))
         # The user created above is a different row. Re-grant the original owner.
-        from quran.tests import grant
+        from quran.tests.utils import grant
 
         self.owner = grant(self.world.mushaf.creator, "rasmolmushaf", "change")
         self.auth(self.owner)

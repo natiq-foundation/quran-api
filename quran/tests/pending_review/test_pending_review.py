@@ -38,7 +38,7 @@ from quran.models import (
     Translation,
     Transmission,
 )
-from quran.tests import create_user, grant, unique
+from quran.tests.utils import create_user, grant, unique
 
 EMPTY_MUSHAF = "Mushaf is empty: it has no ayahs."
 METHODS = ("put", "patch")
