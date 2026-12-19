@@ -1,4 +1,4 @@
-"""Shared fixtures for Quran HTTP tests.
+"""Shared helpers for Quran tests.
 
 Imported by test modules only. Not part of the API.
 """
@@ -6,6 +6,9 @@ Imported by test modules only. Not part of the API.
 import uuid
 from types import SimpleNamespace
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from rest_framework import status
 from rest_framework.test import APITestCase
 
 from quran.models import (
@@ -16,7 +19,43 @@ from quran.models import (
     Surah,
     Transmission,
 )
-from quran.tests import create_user, grant, unique
+
+User = get_user_model()
+
+ANONYMOUS_WRITE_STATUSES = (
+    status.HTTP_401_UNAUTHORIZED,
+    status.HTTP_403_FORBIDDEN,
+)
+
+
+def unique(prefix):
+    return f"{prefix}-{uuid.uuid4().hex[:10]}"
+
+
+def grant(user, model_name, *actions):
+    codenames = [f"{action}_{model_name}" for action in actions]
+    perms = list(
+        Permission.objects.filter(
+            content_type__app_label="quran",
+            codename__in=codenames,
+        )
+    )
+    found = {perm.codename for perm in perms}
+    missing = [codename for codename in codenames if codename not in found]
+    if missing:
+        raise AssertionError(f"missing quran permissions: {missing}")
+    user.user_permissions.add(*perms)
+    return User.objects.get(pk=user.pk)
+
+
+def create_user(username, *, is_staff=False):
+    return User.objects.create_user(
+        username=username,
+        email=f"{username}@example.com",
+        password=f"{username}-password",
+        display_name=username,
+        is_staff=is_staff,
+    )
 
 
 class QuranAPITestCase(APITestCase):

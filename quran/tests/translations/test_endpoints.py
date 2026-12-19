@@ -1,7 +1,7 @@
 """HTTP coverage for translations, ayah translations, and translation import.
 
-Write permissions live in ``quran.tests``. Import task behavior lives in
-``quran.test_mushaf_import``'s sibling task tests, not the HTTP action.
+Write permissions live in ``quran.tests.permissions``. Import task behavior lives in
+``quran.tests.mushafs.test_import``'s sibling task tests, not the HTTP action.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -18,8 +18,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from quran.models import AyahTranslation, Status, Translation, Transmission
-from quran.tests import create_user
-from quran.view_test_utils import QuranAPITestCase, editor, make_mushaf, manuscript
+from quran.tests.utils import create_user
+from quran.tests.utils import QuranAPITestCase, editor, make_mushaf, manuscript
 
 
 @override_settings(ALLOWED_HOSTS=["*"])
@@ -354,7 +354,7 @@ class TranslationWriteTests(QuranAPITestCase):
         self.assertEqual(draft.language, "nl")
 
     def test_delete_removes_the_translation_and_its_ayah_rows(self):
-        from quran.tests import grant
+        from quran.tests.utils import grant
 
         creator = grant(create_user("tr-deleter"), "translation", "delete")
         world = manuscript(creator, "delete-me", surah_number=4)

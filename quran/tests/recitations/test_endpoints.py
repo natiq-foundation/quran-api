@@ -1,6 +1,6 @@
 """HTTP coverage for recitations and per-surah audio tracks.
 
-Write permissions live in ``quran.tests``. S3 and forced-alignment calls
+Write permissions live in ``quran.tests.permissions``. S3 and forced-alignment calls
 are mocked. MP3 duration is supplied by a stand-in for mutagen.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
@@ -27,8 +27,8 @@ from quran.models import (
     Word,
     WordText,
 )
-from quran.tests import create_user
-from quran.view_test_utils import QuranAPITestCase, editor, manuscript
+from quran.tests.utils import create_user
+from quran.tests.utils import QuranAPITestCase, editor, manuscript
 
 
 class FakeAudio:

@@ -1,7 +1,7 @@
 """HTTP coverage for surah reads, writes, and surah-name actions.
 
 Write permissions and nested name replacement on surah create/update live
-in ``quran.tests``. Visibility lives in ``quran.tests_visibility``.
+in ``quran.tests.permissions``. Visibility lives in ``quran.tests.visibility.test_visibility``.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -15,8 +15,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from quran.models import Ayah, RomSurahs, Surah, SurahName
-from quran.tests import create_user, grant
-from quran.view_test_utils import (
+from quran.tests.utils import create_user, grant
+from quran.tests.utils import (
     QuranAPITestCase,
     editor,
     link_surah,

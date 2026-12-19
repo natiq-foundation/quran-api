@@ -1,7 +1,7 @@
 """HTTP coverage for takhtits, breaker lists, and breaker import.
 
-POST /takhtits/{id}/ayahs_breakers/ is covered in ``quran.test_ayah_breakers``.
-Write permissions for the takhtit resource live in ``quran.tests``.
+POST /takhtits/{id}/ayahs_breakers/ is covered in ``quran.tests.takhtits.test_ayah_breakers``.
+Write permissions for the takhtit resource live in ``quran.tests.permissions``.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -17,8 +17,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from quran.models import AyahBreaker, Takhtit, Word, WordBreaker
-from quran.tests import create_user, grant
-from quran.view_test_utils import (
+from quran.tests.utils import create_user, grant
+from quran.tests.utils import (
     QuranAPITestCase,
     editor,
     link_surah,

@@ -1,7 +1,7 @@
 """HTTP coverage for ayah reads, writes, filters, and the random action.
 
-Write permissions and created-ayah length live in ``quran.tests``.
-Visibility of list, retrieve, and random lives in ``quran.tests_visibility``.
+Write permissions and created-ayah length live in ``quran.tests.permissions``.
+Visibility of list, retrieve, and random lives in ``quran.tests.visibility.test_visibility``.
 
 Failures are left failing. Nothing here is skipped or marked xfail, and
 these tests do not change the application code.
@@ -13,8 +13,8 @@ from django.test import override_settings
 from rest_framework import status
 
 from quran.models import Ayah, AyahBreaker, Word, WordBreaker, WordText
-from quran.tests import create_user
-from quran.view_test_utils import (
+from quran.tests.utils import create_user
+from quran.tests.utils import (
     QuranAPITestCase,
     editor,
     make_mushaf,
