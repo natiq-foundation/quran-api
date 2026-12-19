@@ -322,9 +322,9 @@ class TakhtitViewSet(viewsets.ModelViewSet):
     @words_breakers.mapping.post
     def add_words_breaker(self, request, id=None) -> Response:
         takhtit = self.get_object()
-        data = request.data.copy()
-        word_id = data.pop("word_id", None)
-        breaker_type = data.get("type")
+        # QueryDict.pop() returns a list, which cannot be used as a Word pk.
+        word_id = request.data.get("word_id")
+        breaker_type = request.data.get("type")
         if not word_id:
             return Response(
                 {"detail": "word_id is required."}, status=status.HTTP_400_BAD_REQUEST
@@ -436,25 +436,42 @@ class TakhtitViewSet(viewsets.ModelViewSet):
                 {"detail": "File must contain a list of breakers."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        AyahBreaker.objects.filter(takhtit=takhtit, type=breaker_type).delete()
-        created = 0
+        resolved_ayahs = []
         for item in data:
             try:
-                surah_num, ayah_num = map(int, item.split(":"))
-                surah = (
-                    Surah.objects.filter(
-                        number=surah_num,
-                        rom_surahs_surah__rasm_ol_mushaf=takhtit.rasm_ol_mushaf,
-                    )
-                    .distinct()
-                    .get()
+                surah_num, ayah_num = map(int, str(item).split(":"))
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": f"Invalid breaker entry: {item}."},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
-                ayah = Ayah.objects.get(surah=surah, number=ayah_num)
+            surah = (
+                Surah.objects.filter(
+                    number=surah_num,
+                    rom_surahs_surah__rasm_ol_mushaf=takhtit.rasm_ol_mushaf,
+                )
+                .distinct()
+                .first()
+            )
+            ayah = (
+                Ayah.objects.filter(surah=surah, number=ayah_num).first()
+                if surah is not None
+                else None
+            )
+            if ayah is None:
+                return Response(
+                    {"detail": f"Unknown ayah: {item}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            resolved_ayahs.append(ayah)
+        from django.db import transaction
+
+        with transaction.atomic():
+            AyahBreaker.objects.filter(takhtit=takhtit, type=breaker_type).delete()
+            for ayah in resolved_ayahs:
                 AyahBreaker.objects.create(
                     ayah=ayah, takhtit=takhtit, type=breaker_type, creator=request.user
                 )
-                created += 1
-            except Exception as e:
-                print("ERR:", e)
-                return Response({"error": "internal"}, status=500)
-        return Response({"created": created}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"created": len(resolved_ayahs)}, status=status.HTTP_201_CREATED
+        )
