@@ -35,7 +35,7 @@ class DictCompare:
         """
         for k, v in self.second.items():
             same_key = self.first.get(k)
-            if same_key and v and condition(same_key, v):
+            if same_key is not None and v is not None and condition(same_key, v):
                 return False
         return True
 
@@ -134,9 +134,13 @@ class TakhtitViewSet(viewsets.ModelViewSet):
         )
 
         ayah_qs = (
-            Ayah.objects.select_related("surah")
+            Ayah.objects.filter(
+                surah__rom_surahs_surah__rasm_ol_mushaf_id=takhtit.rasm_ol_mushaf_id
+            )
+            .select_related("surah")
             .prefetch_related("words")
             .order_by("surah__number", "number", "id")
+            .distinct()
         )
 
         breakers_qs = (

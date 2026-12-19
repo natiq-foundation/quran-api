@@ -168,6 +168,18 @@ class MushafViewSet(viewsets.ModelViewSet):
             return Response(transmissions.data)
 
         new_transmission = request.data
+        slug = new_transmission.get("slug")
+        name = new_transmission.get("name")
+        existing = None
+        if slug and name:
+            existing = Transmission.objects.filter(
+                rasm_ol_mushaf=mushaf,
+                slug=slug,
+                name=name,
+                creator=request.user,
+            ).first()
+        if existing is not None:
+            return Response(TransmissionSerializer(existing).data)
 
         serializer = TransmissionSerializer(data=new_transmission)
         serializer.is_valid(raise_exception=True)

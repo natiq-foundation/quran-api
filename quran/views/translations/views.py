@@ -297,8 +297,10 @@ class TranslationViewSet(viewsets.ModelViewSet):
         ],
         responses={200: AyahTranslationDetailSerializer},
     )
-    @action(detail=True, methods=["get"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
+    @action(detail=True, methods=["get", "put", "post"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
     def get_ayah_translation(self, request, *args, **kwargs) -> Response:
+        if request.method.lower() != "get":
+            return self.modify_ayah_translation(request, *args, **kwargs)
         translation: Translation = self.get_object()
         ayah_id = kwargs.get("ayah_id")
         try:
@@ -340,6 +342,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
         except Ayah.DoesNotExist:
             return Response(
                 {"detail": "Ayah not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        mushaf = translation.transmission.rasm_ol_mushaf
+        if not ayah.surah.rom_surahs_surah.filter(rasm_ol_mushaf=mushaf).exists():
+            return Response(
+                {"detail": "Ayah does not belong to this translation's mushaf."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         serializer = AyahTranslationUpsertSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

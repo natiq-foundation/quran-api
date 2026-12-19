@@ -195,7 +195,7 @@ class AyahViewSet(viewsets.ModelViewSet):
         mushaf_slug = request.query_params.get("rasm_ol_mushaf")
         if mushaf_slug:
             ayahs = ayahs.filter(
-                rom_ayahs_ayah__rom_surah__rasm_ol_mushaf__in=visible_mushafs(
+                surah__rom_surahs_surah__rasm_ol_mushaf__in=visible_mushafs(
                     request.user
                 ).filter(slug=mushaf_slug)
             ).distinct()

@@ -44,7 +44,10 @@ class TransmissionSerializer(serializers.ModelSerializer):
 
 
 class MushafSerializer(serializers.ModelSerializer):
-    transmissions = TransmissionSerializer(read_only=True, many=True)
+    # Transmission.rasm_ol_mushaf uses related_name="transmission".
+    transmissions = TransmissionSerializer(
+        source="transmission", read_only=True, many=True
+    )
 
     class Meta:
         model = RasmOlMushaf
@@ -59,9 +62,6 @@ class MushafSerializer(serializers.ModelSerializer):
             "transmissions",
         ]
         read_only_fields = ["creator"]
-
-    def get_transmissions(self, instance):
-        return instance.transmissions.all()
 
     def create(self, validated_data):
         return RasmOlMushaf.objects.create(**validated_data)
@@ -323,10 +323,22 @@ class AyahSerializer(serializers.ModelSerializer):
         current_surah = instance.surah
         current_number = instance.number
 
+        mushaf_ids = list(
+            current_surah.rom_surahs_surah.values_list(
+                "rasm_ol_mushaf_id", flat=True
+            )
+        )
         all_breakers = AyahBreaker.objects.filter(
             models.Q(ayah__surah__number__lt=current_surah.number)
             | models.Q(ayah__surah=current_surah, ayah__number__lte=current_number)
-        ).order_by("ayah__surah__number", "ayah__number")
+        )
+        if mushaf_ids:
+            all_breakers = all_breakers.filter(
+                ayah__surah__rom_surahs_surah__rasm_ol_mushaf_id__in=mushaf_ids
+            )
+        all_breakers = all_breakers.order_by(
+            "ayah__surah__number", "ayah__number"
+        ).distinct()
 
         # Keep running count of breakers
         breaker_counts = {}
@@ -1142,11 +1154,20 @@ class ProvenanceAddSerializer(serializers.Serializer):
     role = serializers.CharField()
     recipient = RecursiveField(required=False, allow_null=True)
 
+    def _recipient_representation(self, instance):
+        child = instance.child_provenance
+        if child is None:
+            return None
+        return {
+            "role": child.role,
+            "recipient": self._recipient_representation(child),
+        }
+
     def to_representation(self, instance):
         return {
             "id": str(instance.id),
             "role": instance.role,
-            "recipient": instance.child_provenance,
+            "recipient": self._recipient_representation(instance),
         }
 
     def create(self, validated_data):
@@ -1157,6 +1178,7 @@ class ProvenanceAddSerializer(serializers.Serializer):
             account=account,
             role=validated_data["role"],
         )
+        root = proven
 
         if recip:
             next = recip
@@ -1171,7 +1193,7 @@ class ProvenanceAddSerializer(serializers.Serializer):
                 proven.save()
                 proven = c_proven
                 next = next["recipient"]
-        return proven
+        return root
 
 
 class ProvenanceChildSerializer(ProvenanceSerializer):
