@@ -37,6 +37,16 @@ class ProvenanceViewSet(viewsets.ModelViewSet):
             return ProvenanceAddSerializer
         return ProvenanceSerializer
 
+    def _delete_descendant_chain(self, node):
+        """Delete ``node`` and every provenance linked through child_provenance."""
+        while node is not None:
+            child = node.child_provenance
+            if child is not None:
+                node.child_provenance = None
+                node.save(update_fields=["child_provenance"])
+            node.delete()
+            node = child
+
     def update(self, request, *args, **kwargs) -> Response:
         # get_object() enforces IsCreatorOrReadOnly. A direct objects.get()
         # skipped that check for anyone who only had change_provenance.
@@ -66,7 +76,16 @@ class ProvenanceViewSet(viewsets.ModelViewSet):
             next_node = next_node.get("recipient")
 
         if provenance.child_provenance:
-            provenance.child_provenance.delete()
+            old_child = provenance.child_provenance
+            provenance.child_provenance = None
+            provenance.save(update_fields=["child_provenance"])
+            self._delete_descendant_chain(old_child)
+
+        provenance.role = serializer.validated_data["role"]
+        provenance.account = CustomUser.objects.get(
+            id=serializer.validated_data["account_id"]
+        )
+        provenance.save()
 
         # Now we create a new provenance if user provided one
         if recip:

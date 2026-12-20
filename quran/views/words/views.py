@@ -65,7 +65,9 @@ class WordViewSet(viewsets.ModelViewSet):
     lookup_field = "id"
 
     def get_parent_for_permission(self, request):
-        ayah_id = request.data.get("ayah_id", None)
+        ayah_id = request.data.get("ayah_id", None) or request.query_params.get(
+            "ayah_id"
+        )
         if ayah_id:
             return Ayah.objects.filter(id=ayah_id).first()
         return None

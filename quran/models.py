@@ -251,10 +251,21 @@ class Word(models.Model):
 
     def save(self, *args, **kwargs) -> None:
         """Override save to update the parent ayah's length."""
+        previous_ayah_id = None
+        if not self._state.adding:
+            previous_ayah_id = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values_list("ayah_id", flat=True)
+                .first()
+            )
         super().save(*args, **kwargs)
-        # Update the parent ayah's length
-        self.ayah.length = self.ayah.calculate_length()
-        self.ayah.save(update_fields=["length"])
+        ayah_ids = {self.ayah_id}
+        if previous_ayah_id and previous_ayah_id != self.ayah_id:
+            ayah_ids.add(previous_ayah_id)
+        for ayah in Ayah.objects.filter(pk__in=ayah_ids):
+            ayah.length = ayah.calculate_length()
+            ayah.save(update_fields=["length"])
 
     def delete(self, *args, **kwargs) -> None:
         """Override delete to update the parent ayah's length."""
