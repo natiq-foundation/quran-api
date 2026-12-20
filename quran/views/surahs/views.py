@@ -2,6 +2,7 @@ from quran.serializers import SurahSerializer
 from quran.serializers import SurahDetailSerializer
 from rest_framework import permissions, viewsets, filters, serializers
 from rest_framework.response import Response
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Prefetch
 from drf_spectacular.utils import (
@@ -265,5 +266,5 @@ class SurahViewSet(viewsets.ModelViewSet):
     def _surah_name_or_none(self, surah, name_id):
         try:
             return SurahName.objects.filter(id=name_id, surah=surah).first()
-        except (ValueError, TypeError):
+        except (DjangoValidationError, ValueError, TypeError):
             return None

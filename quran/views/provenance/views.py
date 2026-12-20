@@ -56,8 +56,24 @@ class ProvenanceViewSet(viewsets.ModelViewSet):
         serializer = ProvenanceAddSerializer(
             provenance, data=request_data, partial=False
         )
-        recip = request_data["recipient"]
         serializer.is_valid(raise_exception=True)
+        # A missing key is invalid. Explicit null is accepted and clears the chain.
+        if "recipient" not in request_data:
+            raise serializers.ValidationError(
+                {"recipient": "This field is required."}
+            )
+        recip = serializer.validated_data.get("recipient")
+
+        # Resolve every nested account before mutating the existing chain.
+        next_node = recip
+        while next_node is not None:
+            try:
+                CustomUser.objects.get(id=next_node["account_id"])
+            except CustomUser.DoesNotExist:
+                raise serializers.ValidationError(
+                    {"recipient": "Account not found."}
+                )
+            next_node = next_node.get("recipient")
 
         if provenance.child_provenance:
             old_child = provenance.child_provenance

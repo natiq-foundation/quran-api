@@ -170,9 +170,12 @@ class SurahSerializer(serializers.ModelSerializer):
         names = validated_data.pop("names", None)
         creator = validated_data.get("creator") or self.context["request"].user
         validated_data["creator"] = creator
+        try:
+            mushaf = RasmOlMushaf.objects.get(id=mushaf_id)
+        except RasmOlMushaf.DoesNotExist:
+            raise serializers.ValidationError({"mushaf_id": "Mushaf not found."})
         with transaction.atomic():
             surah = super().create(validated_data)
-            mushaf = RasmOlMushaf.objects.get(id=mushaf_id)
             last_link = (
                 RomSurahs.objects.filter(rasm_ol_mushaf=mushaf)
                 .order_by("-order")
@@ -273,6 +276,20 @@ class AyahSerializer(serializers.ModelSerializer):
             "length",
         ]
         read_only_fields = ["creator"]
+
+    def validate(self, attrs):
+        if self.instance is None:
+            return attrs
+        number = attrs.get("number", self.instance.number)
+        surah = attrs.get("surah", self.instance.surah)
+        duplicates = Ayah.objects.filter(surah=surah, number=number).exclude(
+            pk=self.instance.pk
+        )
+        if duplicates.exists():
+            raise serializers.ValidationError(
+                {"number": "An ayah with this number already exists in this surah."}
+            )
+        return attrs
 
     @extend_schema_field(SurahSerializer(allow_null=True))
     def get_surah(self, instance) -> ReturnDict | None:
@@ -813,7 +830,14 @@ class RecitationSerializer(serializers.ModelSerializer):
 
         transmission_id = validated_data.get("transmission")
         if transmission_id is not None and not isinstance(transmission_id, Transmission):
-            validated_data["transmission"] = Transmission.objects.get(id=transmission_id)
+            try:
+                validated_data["transmission"] = Transmission.objects.get(
+                    id=transmission_id
+                )
+            except Transmission.DoesNotExist:
+                raise serializers.ValidationError(
+                    {"transmission": "Transmission not found."}
+                )
         reciter_account_id = validated_data.get("reciter_account")
         if reciter_account_id is not None and not isinstance(
             reciter_account_id, CustomUser
@@ -1151,7 +1175,7 @@ class ProvenanceSerializer(serializers.ModelSerializer):
 
 class ProvenanceAddSerializer(serializers.Serializer):
     account_id = serializers.UUIDField()
-    role = serializers.CharField()
+    role = serializers.CharField(max_length=255)
     recipient = RecursiveField(required=False, allow_null=True)
 
     def _recipient_representation(self, instance):
@@ -1170,9 +1194,15 @@ class ProvenanceAddSerializer(serializers.Serializer):
             "recipient": self._recipient_representation(instance),
         }
 
+    def _account_or_400(self, account_id):
+        try:
+            return CustomUser.objects.get(id=account_id)
+        except CustomUser.DoesNotExist:
+            raise serializers.ValidationError({"account_id": "Account not found."})
+
     def create(self, validated_data):
         recip = validated_data.get("recipient", None)
-        account = CustomUser.objects.get(id=validated_data["account_id"])
+        account = self._account_or_400(validated_data["account_id"])
         proven = Provenance.objects.create(
             creator=self.context["request"].user,
             account=account,
@@ -1183,7 +1213,7 @@ class ProvenanceAddSerializer(serializers.Serializer):
         if recip:
             next = recip
             while next != None:
-                n_account = CustomUser.objects.get(id=next["account_id"])
+                n_account = self._account_or_400(next["account_id"])
                 c_proven = Provenance.objects.create(
                     creator=self.context["request"].user,
                     account=n_account,

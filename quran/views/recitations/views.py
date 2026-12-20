@@ -238,8 +238,13 @@ class RecitationViewSet(viewsets.ModelViewSet):
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        audio = MP3(file_obj)
-        track_duration = timedelta(seconds=audio.info.length)
+        try:
+            audio = MP3(file_obj)
+            track_duration = timedelta(seconds=audio.info.length)
+        except Exception:
+            return Response(
+                {"file": "Invalid audio file."}, status=status.HTTP_400_BAD_REQUEST
+            )
 
         try:
             surah = Surah.objects.get(id=surah_id)
@@ -331,7 +336,12 @@ class RecitationViewSet(viewsets.ModelViewSet):
                         "ayah__number", "id"
                     )
                 )
-                text = " ".join([w.word_texts.first().text for w in words])
+                texts = []
+                for word in words:
+                    word_text = word.word_texts.first()
+                    if word_text and word_text.text:
+                        texts.append(word_text.text)
+                text = " ".join(texts)
 
                 # Prepare additional data to pass through forced_alignment to forced_alignment_result
                 additional = {

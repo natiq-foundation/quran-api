@@ -146,6 +146,12 @@ class AyahViewSet(viewsets.ModelViewSet):
 
         surah_number = self.request.query_params.get("surah_number", None)
         if surah_number is not None:
+            try:
+                surah_number = int(surah_number)
+            except (TypeError, ValueError):
+                raise serializers.ValidationError(
+                    {"surah_number": "A valid integer is required."}
+                )
             queryset = queryset.filter(surah__number=surah_number)
 
         text = self.request.query_params.get("text")
