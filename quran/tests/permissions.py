@@ -8,10 +8,6 @@ Cases that the viewsets do not implement are left failing. They are not
 skipped and the application code is not changed to make them pass.
 """
 
-import uuid
-
-from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -32,43 +28,7 @@ from quran.models import (
     Word,
     WordText,
 )
-
-User = get_user_model()
-
-ANONYMOUS_WRITE_STATUSES = (
-    status.HTTP_401_UNAUTHORIZED,
-    status.HTTP_403_FORBIDDEN,
-)
-
-
-def unique(prefix):
-    return f"{prefix}-{uuid.uuid4().hex[:10]}"
-
-
-def grant(user, model_name, *actions):
-    codenames = [f"{action}_{model_name}" for action in actions]
-    perms = list(
-        Permission.objects.filter(
-            content_type__app_label="quran",
-            codename__in=codenames,
-        )
-    )
-    found = {perm.codename for perm in perms}
-    missing = [codename for codename in codenames if codename not in found]
-    if missing:
-        raise AssertionError(f"missing quran permissions: {missing}")
-    user.user_permissions.add(*perms)
-    return User.objects.get(pk=user.pk)
-
-
-def create_user(username, *, is_staff=False):
-    return User.objects.create_user(
-        username=username,
-        email=f"{username}@example.com",
-        password=f"{username}-password",
-        display_name=username,
-        is_staff=is_staff,
-    )
+from quran.tests.utils import ANONYMOUS_WRITE_STATUSES, create_user, grant, unique
 
 
 def _provenance_chain(owner):
@@ -817,16 +777,12 @@ class AyahLengthChecks:
         self.assertEqual(response.data["length"], 17)
 
 
-def _build_test_case(spec):
+def build_test_case(spec, module_name):
     bases = [WritePermissionChecks]
     if spec["route"] == "surahs":
         bases.insert(0, SurahNameChecks)
     if spec["route"] == "ayahs":
         bases.insert(0, AyahLengthChecks)
     cls = type(spec["class_name"], tuple(bases + [APITestCase]), {"spec": spec})
-    cls.__module__ = __name__
+    cls.__module__ = module_name
     return override_settings(ALLOWED_HOSTS=["*"])(cls)
-
-
-for _spec in SPECS:
-    globals()[_spec["class_name"]] = _build_test_case(_spec)

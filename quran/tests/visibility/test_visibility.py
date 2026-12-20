@@ -23,7 +23,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from quran.models import Ayah, RasmOlMushaf, RomAyahs, RomSurahs, Status, Surah, Word
-from quran.tests import create_user, unique
+from quran.tests.utils import create_user, unique
 
 
 def build_manuscript(creator, *, label, name, mushaf_status, surah_number):

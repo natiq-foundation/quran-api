@@ -31,7 +31,7 @@ from quran.models import (
     Word,
     WordText,
 )
-from quran.tests import ANONYMOUS_WRITE_STATUSES, create_user, grant, unique
+from quran.tests.utils import ANONYMOUS_WRITE_STATUSES, create_user, grant, unique
 
 
 def transmission_url(mushaf, transmission):

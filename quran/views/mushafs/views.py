@@ -14,7 +14,7 @@ from drf_spectacular.utils import (
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from core.utils import validate_uuid
-from quran.models import RasmOlMushaf, Ayah, AyahTranslation, Transmission
+from quran.models import RasmOlMushaf, Ayah, Transmission
 from quran.serializers import MushafSerializer, TransmissionSerializer
 from quran.visibility import mushaf_list_queryset
 
@@ -73,15 +73,12 @@ class MushafViewSet(viewsets.ModelViewSet):
             )
         status_value = request.data.get("status")
         if status_value == "pending_review":
-            ayah_count = Ayah.objects.filter(surah__mushaf=instance).count()
-            ayah_translation_count = AyahTranslation.objects.filter(
-                translation__mushaf=instance
-            ).count()
-            if ayah_translation_count != ayah_count:
+            ayah_count = Ayah.objects.filter(
+                surah__rom_surahs_surah__rasm_ol_mushaf=instance
+            ).distinct().count()
+            if ayah_count == 0:
                 return Response(
-                    {
-                        "detail": f"Mushaf is incomplete: {ayah_translation_count} of {ayah_count} ayahs translated."
-                    },
+                    {"detail": "Mushaf is empty: it has no ayahs."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         return super().update(request, *args, partial=partial, **kwargs)
@@ -171,6 +168,18 @@ class MushafViewSet(viewsets.ModelViewSet):
             return Response(transmissions.data)
 
         new_transmission = request.data
+        slug = new_transmission.get("slug")
+        name = new_transmission.get("name")
+        existing = None
+        if slug and name:
+            existing = Transmission.objects.filter(
+                rasm_ol_mushaf=mushaf,
+                slug=slug,
+                name=name,
+                creator=request.user,
+            ).first()
+        if existing is not None:
+            return Response(TransmissionSerializer(existing).data)
 
         serializer = TransmissionSerializer(data=new_transmission)
         serializer.is_valid(raise_exception=True)

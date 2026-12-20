@@ -2,6 +2,7 @@ from quran.serializers import SurahSerializer
 from quran.serializers import SurahDetailSerializer
 from rest_framework import permissions, viewsets, filters, serializers
 from rest_framework.response import Response
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Prefetch
 from drf_spectacular.utils import (
@@ -78,6 +79,13 @@ class SurahViewSet(viewsets.ModelViewSet):
     lookup_field = "id"
 
     def get_parent_for_permission(self, request):
+        # Name writes are nested under a surah. The parent for those POSTs is
+        # the surah in the URL, not a mushaf id in the body.
+        if getattr(self, "action", None) in {"names", "edit_name"}:
+            surah_id = self.kwargs.get(self.lookup_field) or self.kwargs.get("id")
+            if surah_id:
+                return Surah.objects.filter(id=surah_id).first()
+            return None
         rasm_ol_mushaf_id = request.data.get("rasm_ol_mushaf_id", None)
         if rasm_ol_mushaf_id:
             return RasmOlMushaf.objects.filter(id=rasm_ol_mushaf_id).first()
@@ -162,14 +170,14 @@ class SurahViewSet(viewsets.ModelViewSet):
             serializer = SurahNameWithIdSerializer(surah.names.all(), many=True)
             return Response(serializer.data)
 
-        serializer = SurahNameSerializer(data=(new_surah_name | {"surah": surah.id}))
+        serializer = SurahNameSerializer(data=self._name_payload(new_surah_name))
         serializer.is_valid(raise_exception=True)
         name = serializer.validated_data.get("name")
         pron = serializer.validated_data.get("pronunciation")
         translit = serializer.validated_data.get("transliteration")
         translation = serializer.validated_data.get("translation")
 
-        surah_name, created = SurahName.objects.update_or_create(
+        SurahName.objects.update_or_create(
             name=name,
             pronunciation=pron,
             transliteration=translit,
@@ -228,27 +236,35 @@ class SurahViewSet(viewsets.ModelViewSet):
         name_id = kwargs.get("name_id")
         new_surah_name = request.data
 
+        surah_name = self._surah_name_or_none(surah, name_id)
+        if surah_name is None:
+            return Response(
+                {"detail": "Surah name not found."},
+                status=404,
+            )
+
         if request.method.lower() == "delete":
-            surah_name = SurahName.objects.get(id=name_id)
             surah_name.delete()
             return Response({"status": "Removed"})
 
-        serializer = SurahNameSerializer(data=(new_surah_name | {"surah": surah.id}))
+        serializer = SurahNameSerializer(data=self._name_payload(new_surah_name))
         serializer.is_valid(raise_exception=True)
-        name = serializer.validated_data.get("name")
-        pron = serializer.validated_data.get("pronunciation")
-        translit = serializer.validated_data.get("transliteration")
-        translation = serializer.validated_data.get("translation")
-
-        surah_name, created = SurahName.objects.update_or_create(
-            id=name_id,
-            defaults={
-                "name": name,
-                "pronunciation": pron,
-                "transliteration": translit,
-                "translation": translation,
-                "surah": surah,
-            },
-        )
+        surah_name.name = serializer.validated_data.get("name")
+        surah_name.pronunciation = serializer.validated_data.get("pronunciation")
+        surah_name.transliteration = serializer.validated_data.get("transliteration")
+        surah_name.translation = serializer.validated_data.get("translation")
+        surah_name.save()
 
         return Response({"status": "updated"})
+
+    def _name_payload(self, data):
+        # QueryDict | dict keeps each value as a list, which CharField rejects.
+        if hasattr(data, "dict"):
+            return data.dict()
+        return dict(data)
+
+    def _surah_name_or_none(self, surah, name_id):
+        try:
+            return SurahName.objects.filter(id=name_id, surah=surah).first()
+        except (DjangoValidationError, ValueError, TypeError):
+            return None

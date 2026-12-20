@@ -146,6 +146,12 @@ class AyahViewSet(viewsets.ModelViewSet):
 
         surah_number = self.request.query_params.get("surah_number", None)
         if surah_number is not None:
+            try:
+                surah_number = int(surah_number)
+            except (TypeError, ValueError):
+                raise serializers.ValidationError(
+                    {"surah_number": "A valid integer is required."}
+                )
             queryset = queryset.filter(surah__number=surah_number)
 
         text = self.request.query_params.get("text")
@@ -195,7 +201,7 @@ class AyahViewSet(viewsets.ModelViewSet):
         mushaf_slug = request.query_params.get("rasm_ol_mushaf")
         if mushaf_slug:
             ayahs = ayahs.filter(
-                rom_ayahs_ayah__rom_surah__rasm_ol_mushaf__in=visible_mushafs(
+                surah__rom_surahs_surah__rasm_ol_mushaf__in=visible_mushafs(
                     request.user
                 ).filter(slug=mushaf_slug)
             ).distinct()

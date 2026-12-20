@@ -17,8 +17,6 @@ from core.pagination import CustomLimitOffsetPagination
 from quran.models import (
     Recitation,
     Surah,
-    Ayah,
-    AyahTranslation,
     RecitationSurah,
     RecitationSurahTimestamp,
     Word,
@@ -146,14 +144,18 @@ class RecitationViewSet(viewsets.ModelViewSet):
             )
         status_value = request.data.get("status")
         if status_value == "pending_review":
-            ayah_count = Ayah.objects.filter(surah__mushaf=instance.mushaf).count()
-            ayah_translation_count = AyahTranslation.objects.filter(
-                translation__mushaf=instance.mushaf
-            ).count()
-            if ayah_translation_count != ayah_count:
+            mushaf = instance.transmission.rasm_ol_mushaf
+            surah_count = Surah.objects.filter(
+                rom_surahs_surah__rasm_ol_mushaf=mushaf
+            ).distinct().count()
+            track_count = Surah.objects.filter(
+                rom_surahs_surah__rasm_ol_mushaf=mushaf,
+                recitation_surahs__recitation=instance,
+            ).distinct().count()
+            if surah_count == 0 or track_count < surah_count:
                 return Response(
                     {
-                        "detail": f"Recitation is incomplete: {ayah_translation_count} of {ayah_count} ayahs translated."
+                        "detail": f"Recitation is incomplete: {track_count} of {surah_count} surahs have audio."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -236,8 +238,13 @@ class RecitationViewSet(viewsets.ModelViewSet):
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        audio = MP3(file_obj)
-        track_duration = timedelta(seconds=audio.info.length)
+        try:
+            audio = MP3(file_obj)
+            track_duration = timedelta(seconds=audio.info.length)
+        except Exception:
+            return Response(
+                {"file": "Invalid audio file."}, status=status.HTTP_400_BAD_REQUEST
+            )
 
         try:
             surah = Surah.objects.get(id=surah_id)
@@ -329,7 +336,12 @@ class RecitationViewSet(viewsets.ModelViewSet):
                         "ayah__number", "id"
                     )
                 )
-                text = " ".join([w.word_texts.first().text for w in words])
+                texts = []
+                for word in words:
+                    word_text = word.word_texts.first()
+                    if word_text and word_text.text:
+                        texts.append(word_text.text)
+                text = " ".join(texts)
 
                 # Prepare additional data to pass through forced_alignment to forced_alignment_result
                 additional = {

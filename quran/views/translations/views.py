@@ -153,12 +153,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         is_primary_value = request.data.get("is_primary")
-        language = request.data.get("language")
+        language = request.data.get("language") or instance.language
 
-        if is_primary_value == True:
-            prev_primary = Translation.objects.get(is_primary=True, language=language)
-            prev_primary.is_primary = False
-            prev_primary.save()
+        if is_primary_value in (True, "true", "True", "1", 1):
+            Translation.objects.filter(is_primary=True, language=language).exclude(
+                pk=instance.pk
+            ).update(is_primary=False)
 
         return super().update(request, *args, partial=partial, **kwargs)
 
@@ -190,16 +190,16 @@ class TranslationViewSet(viewsets.ModelViewSet):
     def import_translation(self, request) -> Response:
         TRANSLATION_UPLOAD_MAX_SIZE = 30 * 1024 * 1024
         file = request.FILES.get("file")
+        if not file:
+            return Response(
+                {"detail": "No file uploaded."}, status=status.HTTP_400_BAD_REQUEST
+            )
         if file.size > TRANSLATION_UPLOAD_MAX_SIZE:
             return Response(
                 {
                     "error": f"File size exceeds the maximum allowed for translation import ({TRANSLATION_UPLOAD_MAX_SIZE} bytes, got {file.size} bytes)."
                 },
                 status=400,
-            )
-        if not file:
-            return Response(
-                {"detail": "No file uploaded."}, status=status.HTTP_400_BAD_REQUEST
             )
         if not file.name.lower().endswith(".json"):
             return Response(
@@ -297,8 +297,10 @@ class TranslationViewSet(viewsets.ModelViewSet):
         ],
         responses={200: AyahTranslationDetailSerializer},
     )
-    @action(detail=True, methods=["get"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
+    @action(detail=True, methods=["get", "put", "post"], url_path="ayahs/(?P<ayah_id>[^/.]+)")
     def get_ayah_translation(self, request, *args, **kwargs) -> Response:
+        if request.method.lower() != "get":
+            return self.modify_ayah_translation(request, *args, **kwargs)
         translation: Translation = self.get_object()
         ayah_id = kwargs.get("ayah_id")
         try:
@@ -340,6 +342,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
         except Ayah.DoesNotExist:
             return Response(
                 {"detail": "Ayah not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        mushaf = translation.transmission.rasm_ol_mushaf
+        if not ayah.surah.rom_surahs_surah.filter(rasm_ol_mushaf=mushaf).exists():
+            return Response(
+                {"detail": "Ayah does not belong to this translation's mushaf."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         serializer = AyahTranslationUpsertSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
