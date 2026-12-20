@@ -1,7 +1,8 @@
 from quran.serializers import SurahSerializer
 from quran.serializers import SurahDetailSerializer
-from rest_framework import permissions, viewsets, filters, serializers
+from rest_framework import permissions, viewsets, filters, serializers, status
 from rest_framework.response import Response
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Prefetch
 from drf_spectacular.utils import (
@@ -229,7 +230,12 @@ class SurahViewSet(viewsets.ModelViewSet):
         new_surah_name = request.data
 
         if request.method.lower() == "delete":
-            surah_name = SurahName.objects.get(id=name_id)
+            try:
+                surah_name = SurahName.objects.get(id=name_id)
+            except (SurahName.DoesNotExist, DjangoValidationError, ValueError, TypeError):
+                return Response(
+                    {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
+                )
             surah_name.delete()
             return Response({"status": "Removed"})
 

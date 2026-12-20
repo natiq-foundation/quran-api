@@ -153,12 +153,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         is_primary_value = request.data.get("is_primary")
-        language = request.data.get("language")
+        language = request.data.get("language") or instance.language
 
-        if is_primary_value == True:
-            prev_primary = Translation.objects.get(is_primary=True, language=language)
-            prev_primary.is_primary = False
-            prev_primary.save()
+        if is_primary_value in (True, "true", "True", "1", 1):
+            Translation.objects.filter(is_primary=True, language=language).exclude(
+                pk=instance.pk
+            ).update(is_primary=False)
 
         return super().update(request, *args, partial=partial, **kwargs)
 
@@ -190,16 +190,16 @@ class TranslationViewSet(viewsets.ModelViewSet):
     def import_translation(self, request) -> Response:
         TRANSLATION_UPLOAD_MAX_SIZE = 30 * 1024 * 1024
         file = request.FILES.get("file")
+        if not file:
+            return Response(
+                {"detail": "No file uploaded."}, status=status.HTTP_400_BAD_REQUEST
+            )
         if file.size > TRANSLATION_UPLOAD_MAX_SIZE:
             return Response(
                 {
                     "error": f"File size exceeds the maximum allowed for translation import ({TRANSLATION_UPLOAD_MAX_SIZE} bytes, got {file.size} bytes)."
                 },
                 status=400,
-            )
-        if not file:
-            return Response(
-                {"detail": "No file uploaded."}, status=status.HTTP_400_BAD_REQUEST
             )
         if not file.name.lower().endswith(".json"):
             return Response(
