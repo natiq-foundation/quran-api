@@ -3199,18 +3199,11 @@ paths:
           description: ''
     post:
       operationId: translations_ayahs_create
-      description: Provide the ayah's id in the URL path and the translation's id
-        as the primary resource path. Body requires only `text` (and optional `bismillah`).
-        If an AyahTranslation already exists it will be updated, otherwise it will
-        be created.
-      summary: Create or update (upsert) a specific AyahTranslation
       parameters:
       - in: path
         name: ayah_id
         schema:
           type: string
-          format: uuid
-        description: id of the ayah.
         required: true
       - in: path
         name: id
@@ -3225,43 +3218,30 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
         required: true
       security:
       - knoxApiToken: []
       responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AyahTranslationDetail'
-          description: ''
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslationDetail'
+                $ref: '#/components/schemas/Translation'
           description: ''
     put:
       operationId: translations_ayahs_update
-      description: Provide the ayah's id in the URL path and the translation's id
-        as the primary resource path. Body requires only `text` (and optional `bismillah`).
-        If an AyahTranslation already exists it will be updated, otherwise it will
-        be created.
-      summary: Create or update (upsert) a specific AyahTranslation
       parameters:
       - in: path
         name: ayah_id
         schema:
           type: string
-          format: uuid
-        description: id of the ayah.
         required: true
       - in: path
         name: id
@@ -3276,28 +3256,22 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/AyahTranslationUpsert'
+              $ref: '#/components/schemas/Translation'
         required: true
       security:
       - knoxApiToken: []
       responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AyahTranslationDetail'
-          description: ''
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AyahTranslationDetail'
+                $ref: '#/components/schemas/Translation'
           description: ''
   /translations/import/:
     post:
@@ -4094,21 +4068,6 @@ components:
       required:
       - ayah_id
       - bismillah
-      - text
-    AyahTranslationUpsert:
-      type: object
-      description: |-
-        Body for creating or updating one ayah translation.
-
-        The translation id and ayah id come from the URL. ``bismillah`` is the
-        translated bismillah text, not a boolean.
-      properties:
-        text:
-          type: string
-        bismillah:
-          type: string
-          nullable: true
-      required:
       - text
     Group:
       type: object
