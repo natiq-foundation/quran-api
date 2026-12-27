@@ -975,6 +975,81 @@ paths:
               schema:
                 $ref: '#/components/schemas/Transmission'
           description: ''
+    put:
+      operationId: mushafs_transmissions_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this rasm ol mushaf.
+        required: true
+      - in: path
+        name: transmission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - mushafs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Mushaf'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Mushaf'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Mushaf'
+        required: true
+      security:
+      - knoxApiToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mushaf'
+          description: ''
+    patch:
+      operationId: mushafs_transmissions_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this rasm ol mushaf.
+        required: true
+      - in: path
+        name: transmission_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - mushafs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMushaf'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMushaf'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMushaf'
+      security:
+      - knoxApiToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mushaf'
+          description: ''
     delete:
       operationId: mushafs_transmissions_destroy
       summary: Delete a transmission for this Mushaf
@@ -6482,6 +6557,8 @@ components:
           type: string
           format: uuid
           nullable: true
+        is_primary:
+          type: boolean
       required:
       - id
       - name

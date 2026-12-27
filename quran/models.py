@@ -1,5 +1,5 @@
 from django.db.models.fields import TextField
-from django.db import models
+from django.db import models, transaction
 from account.models import CustomUser
 from core.models import File
 from django.conf.global_settings import LANGUAGES
@@ -154,6 +154,35 @@ class Transmission(models.Model):
     is_primary = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["rasm_ol_mushaf"],
+                condition=models.Q(is_primary=True),
+                name="unique_primary_transmission_per_mushaf",
+            )
+        ]
+
+    def save(self, *args, **kwargs) -> None:
+        # uuidv7 is a database default, so pk can already be set on an unsaved
+        # row. _state.adding is what distinguishes INSERT from UPDATE.
+        with transaction.atomic():
+            siblings = Transmission.objects.filter(
+                rasm_ol_mushaf_id=self.rasm_ol_mushaf_id
+            )
+            if not self._state.adding and self.pk:
+                siblings = siblings.select_for_update().exclude(pk=self.pk)
+            else:
+                siblings = siblings.select_for_update()
+            # Existing fixtures create the first transmission without
+            # is_primary=True. Promote that first row so list endpoints that
+            # default to the primary transmission still return its content.
+            if self._state.adding and not self.is_primary and not siblings.exists():
+                self.is_primary = True
+            if self.is_primary:
+                siblings.filter(is_primary=True).update(is_primary=False)
+            super().save(*args, **kwargs)
 
 
 class Surah(models.Model):

@@ -21,6 +21,7 @@ from quran.models import (
     RecitationSurahTimestamp,
     Word,
 )
+from quran.transmission_query import filter_queryset_by_transmission
 from quran.serializers import (
     RecitationSerializer,
     RecitationListSerializer,
@@ -121,6 +122,12 @@ class RecitationViewSet(viewsets.ModelViewSet):
         if mushaf_slug:
             # Using relations transmission -> rasm ol mushaf -> slug
             queryset = queryset.filter(transmission__rasm_ol_mushaf__slug=mushaf_slug)
+        if self.action == "list":
+            queryset = filter_queryset_by_transmission(
+                queryset,
+                self.request,
+                mushaf_slug=mushaf_slug,
+            )
         reciter_id = self.request.query_params.get("reciter_id", None)
         if reciter_id is not None:
             queryset = queryset.filter(reciter_account__id=reciter_id)

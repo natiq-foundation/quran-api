@@ -16,6 +16,7 @@ from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, RasmOlMushaf, Surah, SurahName
 from quran.visibility import restrict_to_visible_mushafs
+from quran.transmission_query import transmission_id_from_request
 from quran.serializers import (
     SurahSerializer,
     SurahDetailSerializer,
@@ -138,6 +139,11 @@ class SurahViewSet(viewsets.ModelViewSet):
             mushaf_slug=mushaf_slug,
         )
         return queryset.order_by("number").distinct()
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["transmission_id"] = transmission_id_from_request(self.request)
+        return context
 
     def perform_create(self, serializer) -> None:
         last_surah = Surah.objects.order_by("-number").first()

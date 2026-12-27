@@ -40,7 +40,18 @@ class RecursiveField(serializers.Serializer):
 class TransmissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transmission
-        fields = ["id", "slug", "name", "provenances"]
+        fields = ["id", "slug", "name", "provenances", "is_primary"]
+        read_only_fields = ["id"]
+
+    def validate_slug(self, value):
+        duplicates = Transmission.objects.filter(slug=value)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError(
+                "transmission with this slug already exists."
+            )
+        return value
 
 
 class MushafSerializer(serializers.ModelSerializer):
@@ -306,8 +317,20 @@ class AyahSerializer(serializers.ModelSerializer):
     def get_surah_number(self, instance):
         return instance.surah.number
 
-    def _word_surface(self, word) -> str:
+    def _word_texts_for_transmission(self, word):
         texts = list(word.word_texts.all())
+        transmission_id = self.context.get("transmission_id")
+        if transmission_id is None:
+            return texts
+        matched = [
+            word_text
+            for word_text in texts
+            if word_text.transmission_id == transmission_id
+        ]
+        return matched or texts
+
+    def _word_surface(self, word) -> str:
+        texts = self._word_texts_for_transmission(word)
         if not texts:
             return ""
         return texts[0].text
@@ -430,6 +453,23 @@ class WordSerializer(serializers.ModelSerializer):
             self.fields.pop("ayah", None)
             self.fields.pop("ayah_id", None)
 
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        transmission_id = self.context.get("transmission_id")
+        if transmission_id is None:
+            return representation
+        texts = list(instance.word_texts.all())
+        matched = [
+            word_text
+            for word_text in texts
+            if word_text.transmission_id == transmission_id
+        ]
+        chosen = matched or texts
+        representation["texts"] = WordTextSerializer(
+            chosen, many=True, context=self.context
+        ).data
+        return representation
+
     def validate(self, attrs):
         ayah = attrs.get("ayah")
         ayah_id = attrs.pop("ayah_id", None)
@@ -534,7 +574,8 @@ class TranslationCreateSerializer(serializers.ModelSerializer):
         creator = validated_data.get("creator") or self.context["request"].user
         validated_data["creator"] = creator
         transmission = (
-            Transmission.objects.filter(rasm_ol_mushaf=mushaf)
+            Transmission.objects.filter(rasm_ol_mushaf=mushaf, is_primary=True).first()
+            or Transmission.objects.filter(rasm_ol_mushaf=mushaf)
             .order_by("created_at")
             .first()
         )

@@ -13,6 +13,7 @@ from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, Word
 from quran.serializers import WordSerializer
 from quran.visibility import restrict_to_visible_mushafs
+from quran.transmission_query import transmission_id_from_request
 
 
 @extend_schema_view(
@@ -82,6 +83,11 @@ class WordViewSet(viewsets.ModelViewSet):
         return restrict_to_visible_mushafs(
             queryset, self.request.user, surah_lookup="ayah__surah"
         )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["transmission_id"] = transmission_id_from_request(self.request)
+        return context
 
     def create(self, request, *args, **kwargs) -> Response:
         data = request.data.copy()

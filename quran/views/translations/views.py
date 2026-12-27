@@ -16,6 +16,7 @@ from django.db.models import Q
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Translation, Ayah, AyahTranslation
+from quran.transmission_query import filter_queryset_by_transmission
 from quran.serializers import (
     TranslationSerializer,
     TranslationListSerializer,
@@ -108,6 +109,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
         if rasm_ol_mushaf_slug:
             queryset = queryset.filter(
                 transmission__rasm_ol_mushaf__slug=rasm_ol_mushaf_slug
+            )
+        if self.action == "list":
+            queryset = filter_queryset_by_transmission(
+                queryset,
+                self.request,
+                mushaf_slug=rasm_ol_mushaf_slug,
             )
         language = self.request.query_params.get("language", None)
         if language is not None:

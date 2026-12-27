@@ -50,15 +50,26 @@ class MushafViewSet(viewsets.ModelViewSet):
     search_fields = ["slug", "name"]
     ordering_fields = ["created_at"]
     pagination_class = CustomLimitOffsetPagination
-    limited_fields = {"status": ["published"]}
     lookup_field = "id"
 
-    def get_queryset(self):
-        query = mushaf_list_queryset(self.request.user).order_by("slug")
-        if getattr(self, "action", None) == "list":
-            query = query.only("id", "slug", "name", "status")
+    @property
+    def limited_fields(self):
+        # Mushaf.is_primary is writable by the mushaf creator. Transmission
+        # is_primary is staff-only, matching Translation.is_primary.
+        fields = {"status": ["published"]}
+        if getattr(self, "action", None) in (
+            "get_transmissions",
+            "get_or_edit_or_delete_transmission",
+        ):
+            fields["is_primary"] = [True, False]
+        return fields
 
-        return query
+    def get_queryset(self):
+        return (
+            mushaf_list_queryset(self.request.user)
+            .prefetch_related("transmission")
+            .order_by("slug")
+        )
 
     def perform_create(self, serializer) -> None:
         serializer.save(creator=self.request.user)
@@ -185,12 +196,18 @@ class MushafViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         name = serializer.validated_data.get("name")
         slug = serializer.validated_data.get("slug")
+        defaults = {}
+        if "is_primary" in serializer.validated_data:
+            defaults["is_primary"] = serializer.validated_data["is_primary"]
+        if "provenances" in serializer.validated_data:
+            defaults["provenances"] = serializer.validated_data["provenances"]
 
         trans, created = Transmission.objects.update_or_create(
             rasm_ol_mushaf=mushaf,
             name=name,
             slug=slug,
             creator=request.user,
+            defaults=defaults,
         )
 
         return Response(TransmissionSerializer(trans).data)
@@ -248,7 +265,7 @@ class MushafViewSet(viewsets.ModelViewSet):
     )
     @action(
         detail=True,
-        methods=["get", "post", "delete"],
+        methods=["get", "post", "put", "patch", "delete"],
         url_path="transmissions/(?P<transmission_id>[^/.]+)",
         permission_classes=[
             core_permissions.IsCreatorOrReadOnly,
@@ -275,18 +292,33 @@ class MushafViewSet(viewsets.ModelViewSet):
             transmission.delete()
             return Response({"status": "Deleted"})
 
+        if request.method.lower() in ("put", "patch"):
+            serializer = TransmissionSerializer(
+                transmission,
+                data=request.data,
+                partial=request.method.lower() == "patch",
+            )
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            return Response(serializer.data)
+
         new_transmission = request.data
 
         serializer = TransmissionSerializer(data=new_transmission)
         serializer.is_valid(raise_exception=True)
         name = serializer.validated_data.get("name")
         slug = serializer.validated_data.get("slug")
+        create_kwargs = {
+            "rasm_ol_mushaf": mushaf,
+            "name": name,
+            "slug": slug,
+            "creator": request.user,
+        }
+        if "is_primary" in serializer.validated_data:
+            create_kwargs["is_primary"] = serializer.validated_data["is_primary"]
+        if "provenances" in serializer.validated_data:
+            create_kwargs["provenances"] = serializer.validated_data["provenances"]
 
-        trans = Transmission.objects.create(
-            rasm_ol_mushaf=mushaf,
-            name=name,
-            slug=slug,
-            creator=request.user,
-        )
+        trans = Transmission.objects.create(**create_kwargs)
 
         return Response(TransmissionSerializer(trans).data)

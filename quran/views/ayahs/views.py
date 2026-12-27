@@ -15,6 +15,7 @@ from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Surah, Ayah
 from quran.visibility import restrict_to_visible_mushafs, visible_mushafs
+from quran.transmission_query import transmission_id_from_request
 from quran.serializers import AyahSerializer, AyahSerializerView, AyahAddSerializer
 from django.db.models import Max, Min
 import random
@@ -263,6 +264,9 @@ class AyahViewSet(viewsets.ModelViewSet):
         context["include_surah"] = include_surah
         if rasm_ol_mushaf:
             context["rasm_ol_mushaf"] = rasm_ol_mushaf
+        context["transmission_id"] = transmission_id_from_request(
+            self.request, mushaf_slug=rasm_ol_mushaf
+        )
         return context
 
     def get_serializer_class(
