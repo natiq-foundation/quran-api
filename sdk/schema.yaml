@@ -820,6 +820,28 @@ paths:
       responses:
         '204':
           description: No response body
+  /mushafs/{id}/export/:
+    get:
+      operationId: mushafs_export_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this rasm ol mushaf.
+        required: true
+      tags:
+      - mushafs
+      security:
+      - knoxApiToken: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mushaf'
+          description: ''
   /mushafs/{id}/transmissions/:
     get:
       operationId: mushafs_transmissions_list
