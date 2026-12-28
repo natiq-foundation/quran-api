@@ -12,6 +12,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Takhtit, AyahBreaker, Ayah, Surah
+from quran.visibility import visible_mushafs
 from quran.serializers import (
     TakhtitSerializer,
     AyahBreakerSerializer,
@@ -75,6 +76,15 @@ class TakhtitViewSet(viewsets.ModelViewSet):
     ordering_fields = ["created_at", "updated_at"]
     ordering = ["-created_at"]
     lookup_field = "id"
+
+    def get_queryset(self):
+        queryset = Takhtit.objects.select_related("rasm_ol_mushaf")
+        user = self.request.user
+        # Authenticated unpublished visibility stays as-is (H3–H4). Anonymous
+        # callers only see takhtits whose mushaf is published.
+        if not user.is_authenticated:
+            queryset = queryset.filter(rasm_ol_mushaf__in=visible_mushafs(user))
+        return queryset
 
     def perform_create(self, serializer) -> None:
         rasm_ol_mushaf = self.request.data.get("rasm_ol_mushaf")
@@ -142,6 +152,10 @@ class TakhtitViewSet(viewsets.ModelViewSet):
             .order_by("surah__number", "number", "id")
             .distinct()
         )
+        if not request.user.is_authenticated:
+            ayah_qs = ayah_qs.filter(
+                surah__rom_surahs_surah__rasm_ol_mushaf__in=visible_mushafs(request.user)
+            )
 
         breakers_qs = (
             AyahBreaker.objects.filter(takhtit=takhtit, ayah__in=ayah_qs)
@@ -345,10 +359,17 @@ class TakhtitViewSet(viewsets.ModelViewSet):
         from quran.models import Word, WordBreaker
 
         try:
-            word = Word.objects.get(id=word_id)
+            word = Word.objects.select_related("ayah", "ayah__surah").get(id=word_id)
         except Word.DoesNotExist:
             return Response(
                 {"detail": "Word not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        if not word.ayah.surah.rom_surahs_surah.filter(
+            rasm_ol_mushaf_id=takhtit.rasm_ol_mushaf_id
+        ).exists():
+            return Response(
+                {"detail": "Word does not belong to this takhtit's mushaf."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         WordBreaker.objects.create(
             creator=request.user, word=word, takhtit=takhtit, type="line"
@@ -429,11 +450,22 @@ class TakhtitViewSet(viewsets.ModelViewSet):
             return Response(
                 {"detail": "No file uploaded."}, status=status.HTTP_400_BAD_REQUEST
             )
+        TAKHTIT_UPLOAD_MAX_SIZE = 30 * 1024 * 1024
+        if file.size > TAKHTIT_UPLOAD_MAX_SIZE:
+            return Response(
+                {
+                    "error": (
+                        "File size exceeds the maximum allowed for takhtit import "
+                        f"({TAKHTIT_UPLOAD_MAX_SIZE} bytes, got {file.size} bytes)."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             data = json.load(file)
-        except Exception as e:
+        except Exception:
             return Response(
-                {"detail": f"Invalid file: {e}"}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": "Invalid file."}, status=status.HTTP_400_BAD_REQUEST
             )
         if not isinstance(data, list):
             return Response(

@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework.utils.serializer_helpers import ReturnDict
 from rest_framework import permissions, viewsets, status, filters, serializers
 from rest_framework.response import Response
@@ -28,6 +30,8 @@ from quran.serializers import (
 )
 
 import json
+
+logger = logging.getLogger(__name__)
 
 
 @extend_schema_view(
@@ -193,6 +197,7 @@ class TranslationViewSet(viewsets.ModelViewSet):
         methods=["post"],
         url_path="import",
         parser_classes=[MultiPartParser, FormParser],
+        permission_classes=[permissions.IsAdminUser],
     )
     def import_translation(self, request) -> Response:
         TRANSLATION_UPLOAD_MAX_SIZE = 30 * 1024 * 1024
@@ -225,8 +230,12 @@ class TranslationViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_202_ACCEPTED,
             )
-        except Exception as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            logger.exception("Failed to start translation import")
+            return Response(
+                {"detail": "Invalid translation import file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     def retrieve(self, request, *args, **kwargs) -> Response:
         instance = self.get_object()

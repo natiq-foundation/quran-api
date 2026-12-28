@@ -7,6 +7,37 @@ import uuid
 request_logger = logging.getLogger("django.request_log")
 response_logger = logging.getLogger("django.response_log")
 
+_SENSITIVE_KEYS = {
+    "token",
+    "authorization",
+    "password",
+    "password2",
+    "secret",
+    "access",
+    "refresh",
+}
+_REDACTED = "[redacted]"
+
+
+def _is_auth_path(path: str) -> bool:
+    normalized = path or ""
+    return normalized == "/auth" or normalized.startswith("/auth/")
+
+
+def redact_sensitive(value):
+    """Recursively replace sensitive keys in logged JSON bodies."""
+    if isinstance(value, dict):
+        redacted = {}
+        for key, item in value.items():
+            if str(key).lower() in _SENSITIVE_KEYS:
+                redacted[key] = _REDACTED
+            else:
+                redacted[key] = redact_sensitive(item)
+        return redacted
+    if isinstance(value, list):
+        return [redact_sensitive(item) for item in value]
+    return value
+
 
 class RequestLoggingMiddleware:
     """Logs all requests and responses to Django's logging system"""
@@ -48,7 +79,7 @@ class RequestLoggingMiddleware:
             extra={
                 "request_id": request_id,
                 "status_code": response.status_code,
-                "content": self.get_response_body(response),
+                "content": self.get_response_body(response, request.path),
                 "duration": round(duration, 4),
                 "content_length": (
                     len(response.content) if hasattr(response, "content") else 0
@@ -64,10 +95,13 @@ class RequestLoggingMiddleware:
             return x_forwarded_for.split(",")[0].strip()
         return request.META.get("REMOTE_ADDR")
 
-    def get_response_body(self, response):
+    def get_response_body(self, response, path=""):
         """
         Handle various response types safely
         """
+        if _is_auth_path(path):
+            return "[Auth response body not logged]"
+
         if hasattr(response, "streaming_content"):
             return "[Streaming response - body not captured]"
 
@@ -80,7 +114,7 @@ class RequestLoggingMiddleware:
 
             if "json" in content_type:
                 try:
-                    return json.loads(body.decode("utf-8"))
+                    return redact_sensitive(json.loads(body.decode("utf-8")))
                 except:
                     return body.decode("utf-8", errors="ignore")[:5000]
 
