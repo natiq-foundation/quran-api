@@ -7,15 +7,11 @@ from quran.models import (
     RecitationSurah,
     RecitationSurahTimestamp,
     Surah,
-    SurahName,
     Ayah,
     Word,
     Translation,
     AyahTranslation,
     Transmission,
-    WordText,
-    RomSurahs,
-    RomAyahs,
 )
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -23,9 +19,8 @@ from django.conf import settings
 from datetime import datetime, timedelta, timezone
 import requests
 
-from core.expressions import UUIDv7
-from uuid import uuid7
 from core.models import Notification
+from quran.mushaf_io import import_mushaf_book
 
 logger = logging.getLogger(__name__)
 
@@ -228,140 +223,10 @@ def import_mushaf_task(quran_data, user_id) -> str:
     # Assigned only after the mushaf row is created. The failure path must not
     # touch it before that, or recording the failure raises UnboundLocalError.
     mushaf = None
+    created = {}
     try:
-        mushaf_data = quran_data["mushaf"]
-        compiler = None
-        published = "published" if mushaf_data.get("published") is True else "draft"
         with transaction.atomic():
-            if mushaf_data["compiler_name"]:
-                compiler, _created = User.objects.get_or_create(
-                    username=mushaf_data["compiler_name"]
-                )
-            mushaf = RasmOlMushaf.objects.create(
-                creator_id=user.id,
-                name=mushaf_data["name"],
-                slug=mushaf_data["slug"],
-                compiler=compiler,
-                status=published,
-            )
-            transmission = Transmission.objects.create(
-                creator_id=user.id,
-                rasm_ol_mushaf=mushaf,
-                slug=mushaf_data["transmission"]["slug"],
-                name=mushaf_data["transmission"]["name"],
-            )
-            surah_objs = []
-            for surah_data in quran_data["surahs"]:
-                s = Surah(
-                    id=uuid7(),
-                    creator_id=user.id,
-                    number=surah_data["number"],
-                    # name=surah_data["name"],
-                    has_bismillah=surah_data["has_bismillah"],
-                    bismillah_text=surah_data["bismillah_text"],
-                    period=surah_data["period"],
-                )
-                surah_objs.append(s)
-            Surah.objects.bulk_create(surah_objs)
-            surahs_by_number = {s.number: s for s in surah_objs}
-
-            surah_name_objs = []
-            for surah_data in quran_data["surahs"]:
-                name_value = surah_data.get("name", "")[:50]
-                if not name_value:
-                    continue
-                surah_name_objs.append(
-                    SurahName(
-                        surah=surahs_by_number[surah_data["number"]],
-                        name=name_value,
-                    )
-                )
-            if surah_name_objs:
-                SurahName.objects.bulk_create(surah_name_objs)
-
-            ayah_objs = []
-            for surah_data in quran_data["surahs"]:
-                surah = surahs_by_number[surah_data["number"]]
-                for ayah in surah_data["ayahs"]:
-                    # Calculate length from words if available
-                    words = ayah.get("words") or []
-                    length = len(" ".join(word["text"] for word in words)) if words else 0
-
-                    a = Ayah(
-                        id=uuid7(),
-                        creator_id=user.id,
-                        surah=surah,
-                        number=ayah["number"],
-                        sajdah=ayah["sajdah"],
-                        is_bismillah=ayah["is_bismillah"],
-                        length=length,
-                    )
-                    ayah_objs.append(a)
-
-            Ayah.objects.bulk_create(ayah_objs)
-            ayahs_by_surah_and_number = {
-                (a.surah.number, a.number): a for a in ayah_objs
-            }
-
-            word_objs = []
-            word_texts = []
-            for surah_data in quran_data["surahs"]:
-                for ayah in surah_data["ayahs"]:
-                    ayah_obj = ayahs_by_surah_and_number[
-                        (surah_data["number"], ayah["number"])
-                    ]
-                    for word in ayah.get("words") or []:
-                        # Generating the id in the runtime of the api
-                        # We need the ID in memory.
-                        w = Word(id=uuid7(), ayah=ayah_obj, creator_id=user.id)
-                        word_objs.append(w)
-                        word_texts.append(
-                            WordText(
-                                text=word["text"],
-                                # Need it here
-                                word_id=w.id,
-                                creator_id=user.id,
-                                transmission=transmission,
-                            )
-                        )
-            # Insert ayahs, words, and word texts before the mushaf link rows.
-            Word.objects.bulk_create(word_objs)
-            WordText.objects.bulk_create(word_texts)
-
-            rom_surah_objs = []
-            for surah_data in quran_data["surahs"]:
-                surah = surahs_by_number[surah_data["number"]]
-                rom_surah_objs.append(
-                    RomSurahs(
-                        id=uuid7(),
-                        creator_id=user.id,
-                        rasm_ol_mushaf=mushaf,
-                        surah=surah,
-                        order=surah_data["number"],
-                    )
-                )
-            RomSurahs.objects.bulk_create(rom_surah_objs)
-            rom_surahs_by_number = {rs.surah.number: rs for rs in rom_surah_objs}
-
-            rom_ayah_objs = []
-            ayah_order = 0
-            for surah_data in quran_data["surahs"]:
-                rom_surah = rom_surahs_by_number[surah_data["number"]]
-                for ayah in surah_data["ayahs"]:
-                    ayah_order += 1
-                    ayah_obj = ayahs_by_surah_and_number[
-                        (surah_data["number"], ayah["number"])
-                    ]
-                    rom_ayah_objs.append(
-                        RomAyahs(
-                            id=uuid7(),
-                            creator_id=user.id,
-                            rom_surah=rom_surah,
-                            ayah=ayah_obj,
-                            order=ayah_order,
-                        )
-                    )
-            RomAyahs.objects.bulk_create(rom_ayah_objs)
+            mushaf = import_mushaf_book(quran_data, user, created=created)
         # Send notification to user
         Notification.objects.create(
             user=user,
@@ -375,6 +240,8 @@ def import_mushaf_task(quran_data, user_id) -> str:
         )
     except Exception as exc:
         logger.exception("Failed to import mushaf")
+        if mushaf is None:
+            mushaf = created.get("mushaf")
         resource_uuid = None
         if mushaf is not None:
             candidate = getattr(mushaf, "id", None)
