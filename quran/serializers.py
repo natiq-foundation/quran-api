@@ -185,6 +185,19 @@ class SurahSerializer(serializers.ModelSerializer):
             mushaf = RasmOlMushaf.objects.get(id=mushaf_id)
         except RasmOlMushaf.DoesNotExist:
             raise serializers.ValidationError({"mushaf_id": "Mushaf not found."})
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and not (
+            getattr(user, "is_staff", False) or getattr(user, "is_superuser", False)
+        ):
+            if mushaf.creator_id != getattr(user, "id", None):
+                raise serializers.ValidationError(
+                    {"mushaf_id": "You do not have permission to add a surah to this mushaf."}
+                )
+            if mushaf.status in ("draft", "pending_review") and mushaf.creator_id != user.id:
+                raise serializers.ValidationError(
+                    {"mushaf_id": "You do not have permission to add a surah to this mushaf."}
+                )
         with transaction.atomic():
             surah = super().create(validated_data)
             last_link = (
@@ -482,6 +495,20 @@ class WordSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"ayah": "This field is required (or provide ayah_id)."}
             )
+        destination = attrs.get("ayah")
+        if (
+            self.instance is not None
+            and destination is not None
+            and destination.pk != self.instance.ayah_id
+        ):
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            from quran.visibility import can_assign_word_to_ayah
+
+            if user is None or not can_assign_word_to_ayah(user, destination):
+                raise serializers.ValidationError(
+                    {"ayah": "You do not have permission to move this word to that ayah."}
+                )
         return attrs
 
 
@@ -568,6 +595,23 @@ class TranslationCreateSerializer(serializers.ModelSerializer):
             "status",
         ]
         read_only_fields = ["creator", "id"]
+
+    def validate(self, attrs):
+        mushaf = attrs.get("rasm_ol_mushaf")
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if mushaf is not None and user is not None:
+            from quran.visibility import can_attach_to_mushaf
+
+            if not can_attach_to_mushaf(user, mushaf):
+                raise serializers.ValidationError(
+                    {
+                        "rasm_ol_mushaf_id": (
+                            "You cannot attach a translation to an unpublished mushaf you do not own."
+                        )
+                    }
+                )
+        return attrs
 
     def create(self, validated_data):
         mushaf = validated_data.pop("rasm_ol_mushaf")
@@ -892,6 +936,28 @@ class RecitationSerializer(serializers.ModelSerializer):
                     {"reciter_account": "User not found"}
                 )
         return validated_data
+
+    def validate(self, attrs):
+        transmission = attrs.get("transmission")
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if transmission is not None and user is not None and self.instance is None:
+            if not isinstance(transmission, Transmission):
+                transmission = Transmission.objects.filter(id=transmission).select_related(
+                    "rasm_ol_mushaf"
+                ).first()
+            if transmission is not None:
+                from quran.visibility import can_attach_to_transmission
+
+                if not can_attach_to_transmission(user, transmission):
+                    raise serializers.ValidationError(
+                        {
+                            "transmission": (
+                                "You cannot attach a recitation to an unpublished mushaf or transmission you do not own."
+                            )
+                        }
+                    )
+        return attrs
 
     def create(self, validated_data):
         validated_data = self._resolve_relations(validated_data)

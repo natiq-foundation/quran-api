@@ -79,6 +79,11 @@ class SurahViewSet(viewsets.ModelViewSet):
     pagination_class = CustomLimitOffsetPagination
     lookup_field = "id"
 
+    @property
+    def allow_missing_parent(self):
+        # Missing or unknown mushaf_id on create is a serializer 400.
+        return getattr(self, "action", None) == "create"
+
     def get_parent_for_permission(self, request):
         # Name writes are nested under a surah. The parent for those POSTs is
         # the surah in the URL, not a mushaf id in the body.
@@ -87,9 +92,9 @@ class SurahViewSet(viewsets.ModelViewSet):
             if surah_id:
                 return Surah.objects.filter(id=surah_id).first()
             return None
-        rasm_ol_mushaf_id = request.data.get("rasm_ol_mushaf_id", None)
-        if rasm_ol_mushaf_id:
-            return RasmOlMushaf.objects.filter(id=rasm_ol_mushaf_id).first()
+        mushaf_id = request.data.get("mushaf_id", None)
+        if mushaf_id:
+            return RasmOlMushaf.objects.filter(id=mushaf_id).first()
         return None
 
     def get_serializer_class(

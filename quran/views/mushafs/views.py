@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import permissions, viewsets, status, filters
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
@@ -20,6 +22,8 @@ from quran.serializers import MushafSerializer, TransmissionSerializer
 from quran.visibility import mushaf_list_queryset
 
 import json
+
+logger = logging.getLogger(__name__)
 
 
 @extend_schema_view(
@@ -152,8 +156,12 @@ class MushafViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_202_ACCEPTED,
             )
-        except Exception as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            logger.exception("Failed to start mushaf import")
+            return Response(
+                {"detail": "Invalid mushaf import file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     @action(
         detail=True,

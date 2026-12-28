@@ -12,7 +12,7 @@ from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, Word
 from quran.serializers import WordSerializer
-from quran.visibility import restrict_to_visible_mushafs
+from quran.visibility import can_assign_word_to_ayah, restrict_to_visible_mushafs
 from quran.transmission_query import transmission_id_from_request
 
 
@@ -105,3 +105,36 @@ class WordViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer) -> None:
         serializer.save(creator=self.request.user)
+
+    def _destination_ayah(self, request):
+        ayah_value = request.data.get("ayah", None) or request.data.get("ayah_id", None)
+        if not ayah_value:
+            return None
+        return Ayah.objects.filter(id=ayah_value).select_related("surah").first()
+
+    def _reject_foreign_ayah_reassignment(self, request, instance):
+        destination = self._destination_ayah(request)
+        if destination is None:
+            return None
+        if destination.pk == instance.ayah_id:
+            return None
+        if can_assign_word_to_ayah(request.user, destination):
+            return None
+        return Response(
+            {"detail": "You do not have permission to move this word to that ayah."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    def update(self, request, *args, **kwargs) -> Response:
+        instance = self.get_object()
+        denied = self._reject_foreign_ayah_reassignment(request, instance)
+        if denied is not None:
+            return denied
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs) -> Response:
+        instance = self.get_object()
+        denied = self._reject_foreign_ayah_reassignment(request, instance)
+        if denied is not None:
+            return denied
+        return super().partial_update(request, *args, **kwargs)
