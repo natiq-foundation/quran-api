@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser
+from django.http import HttpResponse
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiTypes,
@@ -153,6 +154,25 @@ class MushafViewSet(viewsets.ModelViewSet):
             )
         except Exception as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="export",
+        permission_classes=[permissions.IsAdminUser],
+    )
+    def export_mushaf(self, request, *args, **kwargs) -> HttpResponse:
+        mushaf: RasmOlMushaf = self.get_object()
+        from quran.mushaf_io import export_mushaf_book
+
+        payload = export_mushaf_book(mushaf)
+        filename = f"{mushaf.slug}.json".replace('"', "")
+        response = HttpResponse(
+            json.dumps(payload, ensure_ascii=False),
+            content_type="application/json",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
     @extend_schema(
         methods=["GET"],
