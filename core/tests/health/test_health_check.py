@@ -171,16 +171,16 @@ class HealthCheckTests(APITestCase):
         ):
             boto_client.return_value.list_objects_v2.return_value = {}
             response = self.client.get("/health/")
-        self.assert_status(response, status.HTTP_200_OK, "all healthy")
-        self.assertEqual(response.data["services"]["database"]["status"], "healthy")
-        self.assertEqual(response.data["services"]["s3"]["status"], "healthy")
-        self.assertEqual(response.data["services"]["rabbitmq"]["status"], "healthy")
-        self.assertEqual(response.data["status"], "healthy")
+            self.assert_status(response, status.HTTP_200_OK, "all healthy")
+            self.assertEqual(response.data["services"]["database"]["status"], "healthy")
+            self.assertEqual(response.data["services"]["s3"]["status"], "healthy")
+            self.assertEqual(response.data["services"]["rabbitmq"]["status"], "healthy")
+            self.assertEqual(response.data["status"], "healthy")
 
-        self.client.force_authenticate(user=None)
-        public = self.client.get("/health/")
-        self.assert_status(public, status.HTTP_200_OK, "public all healthy")
-        self.assertEqual(public.data, {"status": "healthy"})
+            self.client.force_authenticate(user=None)
+            public = self.client.get("/health/")
+            self.assert_status(public, status.HTTP_200_OK, "public all healthy")
+            self.assertEqual(public.data, {"status": "healthy"})
 
     @override_settings(
         ALLOWED_HOSTS=["*"],
