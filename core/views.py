@@ -292,7 +292,7 @@ def health_check(request) -> Response:
     }
 
     healthy_services = 0
-    total_services = 4
+    total_services = len(health_status["services"])
 
     # Check PostgreSQL database
     try:
