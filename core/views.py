@@ -1,5 +1,6 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.permissions import DjangoModelPermissions
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from rest_framework import viewsets, permissions
 from .models import Request, Notification
@@ -195,6 +196,8 @@ class NotificationViewSet(viewsets.ModelViewSet):
             notification = Notification.objects.get(user=request.user, id=id)
         except Notification.DoesNotExist:
             return Response({"detail": "Notification not found."}, status=404)
+        except (DjangoValidationError, ValueError, TypeError):
+            return Response({"detail": "Invalid notification id."}, status=400)
         notification.status = Notification.STATUS_OPENED
         notification.save(update_fields=["status"])
         return Response({"detail": "Notification marked as opened."})
