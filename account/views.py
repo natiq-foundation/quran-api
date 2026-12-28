@@ -1,4 +1,5 @@
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError as DjangoValidationError
 from .models import CustomUser, UserName
 from django.contrib.auth import login
 from rest_framework import permissions, viewsets, status
@@ -250,6 +251,17 @@ class UserViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer) -> None:
         serializer.save()
 
+    def _user_name_for_user(self, user, name_id):
+        try:
+            return UserName.objects.get(id=name_id, user=user)
+        except (
+            UserName.DoesNotExist,
+            DjangoValidationError,
+            ValueError,
+            TypeError,
+        ):
+            return None
+
     @action(detail=True, methods=["get", "post"], url_path="names")
     def names(self, request, *args, **kwargs) -> Response | None:
         user: CustomUser = self.get_object()
@@ -261,55 +273,38 @@ class UserViewSet(viewsets.ModelViewSet):
                 data=request.data, context={"request": request, "user": user}
             )
             serializer.is_valid(raise_exception=True)
-            primary = serializer.validated_data["is_primary"]
-            if primary:
-                primary_name = UserName.objects.get(user=user, is_primary=True)
-                primary_name.is_primary = False
-                primary_name.save()
-                serializer.save()
-                return Response({"status": "Created and made as primary"})
             serializer.save()
+            if serializer.validated_data.get("is_primary"):
+                return Response({"status": "Created and made as primary"})
             return Response({"status": "Created"})
         return Response({"error": "Not supported"})
 
-        @action(
-            detail=True,
-            methods=["put", "patch", "get"],
-            url_path="names/(?P<name_id>[0-9a-f-]+)",
-        )
-        def get_edit_name(self, request, name_id=None, *args, **kwargs) -> Response:
-            user: CustomUser = self.get_object()
-
-            if request.method == "GET":
-                name = UserName.objects.get(id=name_id, user=user)
-                serializer = UserNameSerializer(name)
-                return Response(serializer.data)
-            try:
-                user_name = UserName.objects.get(id=name_id, user=user)
-            except UserName.DoesNotExist:
-                return Response(
-                    {"error": "Name not found or doesn't belong to this user"},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            serializer = UserNameSerializer(user_name, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            return Response({"status": "updated", "data": serializer.data})
-
-        @action(detail=True, methods=["delete"], url_path="names/(?P<name_id>[^/.]+)")
-        def delete_name(self, request, name_id=None, *args, **kwargs) -> Response:
-            user: CustomUser = self.get_object()
-            try:
-                user_name = UserName.objects.get(id=name_id, user=user)
-            except UserName.DoesNotExist:
-                return Response(
-                    {"error": "Name not found or doesn't belong to this user"},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            user_name.delete()
+    @action(
+        detail=True,
+        methods=["get", "put", "patch", "delete"],
+        url_path="names/(?P<name_id>[^/.]+)",
+    )
+    def get_edit_name(self, request, name_id=None, *args, **kwargs) -> Response:
+        user: CustomUser = self.get_object()
+        user_name = self._user_name_for_user(user, name_id)
+        if user_name is None:
             return Response(
-                {"status": "deleted", "id": name_id}, status=status.HTTP_204_NO_CONTENT
+                {"error": "Name not found or doesn't belong to this user"},
+                status=status.HTTP_404_NOT_FOUND,
             )
+
+        if request.method == "GET":
+            serializer = UserNameSerializer(user_name)
+            return Response(serializer.data)
+        if request.method == "DELETE":
+            user_name.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        serializer = UserNameSerializer(
+            user_name, data=request.data, partial=request.method == "PATCH"
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"status": "updated", "data": serializer.data})
 
 
 @extend_schema_view(
@@ -346,14 +341,9 @@ class ProfileViewSet(viewsets.mixins.RetrieveModelMixin, viewsets.GenericViewSet
             serializer = self.get_serializer(self.request.user)
             return Response(serializer.data)
         elif request.method == "POST":
-            serializer = self.get_serializer(data=request.data)
+            serializer = self.get_serializer(
+                self.request.user, data=request.data, partial=True
+            )
             serializer.is_valid(raise_exception=True)
-            username = serializer.data.get("username")
-            display_name = serializer.data.get("display_name")
-            user = self.request.user
-            if display_name:
-                user.display_name = display_name
-            if username:
-                user.username = username
-            user.save()
+            serializer.save()
             return Response(serializer.data, status=200)

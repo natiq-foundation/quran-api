@@ -46,7 +46,13 @@ class UserSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
-        if attrs["password"] != attrs["password2"]:
+        password = attrs.get("password")
+        password2 = attrs.get("password2")
+        # PATCH may omit both password fields. Require a match whenever either
+        # is present so a partial password change cannot skip confirmation.
+        if self.partial and password is None and password2 is None:
+            return attrs
+        if password != password2:
             raise serializers.ValidationError(
                 {"password": "Password fields didn't match."}
             )
@@ -65,6 +71,13 @@ class UserSerializer(serializers.ModelSerializer):
                 validated_data["username"] = username
                 return CustomUser.objects.create_user(**validated_data)
             digits += 1
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+        validated_data.pop("password2", None)
+        if password:
+            instance.set_password(password)
+        return super().update(instance, validated_data)
 
 
 class GroupSerializer(serializers.HyperlinkedModelSerializer):
@@ -112,6 +125,7 @@ class ProfileSerializer(UserSerializer):
             "is_dead",
         ]
         extra_kwargs = {
+            "username": {"required": False},
             "display_name": {"required": False},
             "password": {"required": False},
             "password2": {"required": False},
@@ -136,22 +150,6 @@ class ProfileSerializer(UserSerializer):
 
 
 class UserNameCreateSerializer(UserNameSerializer):
-    phrase_id = serializers.UUIDField(write_only=True)
-
-    class Meta:
-        model = UserName
-        fields = [
-            "id",
-            "language",
-            "phrase_id",
-            "type",
-            "text",
-            "is_primary",
-        ]
-
     def create(self, validated_data):
-        phrase_id = validated_data.pop("phrase_id")
-        phrase = Phrase.objects.get(id=phrase_id)
-        validated_data["phrase"] = phrase
         validated_data["user"] = self.context["user"]
         return super().create(validated_data)
