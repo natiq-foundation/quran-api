@@ -56,7 +56,7 @@ class UserName(models.Model):
         # uuidv7 is a database default, so pk can already be set on an unsaved
         # row. _state.adding is what distinguishes INSERT from UPDATE.
         with transaction.atomic():
-            if self.is_primary:
+            if self.is_primary and self.user_id:
                 siblings = UserName.objects.filter(
                     user_id=self.user_id, is_primary=True
                 )

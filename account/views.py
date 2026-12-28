@@ -281,7 +281,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
     @action(
         detail=True,
-        methods=["get", "put", "patch", "post", "delete"],
+        methods=["get", "put", "patch", "delete"],
         url_path="names/(?P<name_id>[^/.]+)",
     )
     def get_edit_name(self, request, name_id=None, *args, **kwargs) -> Response:
@@ -298,11 +298,10 @@ class UserViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
         if request.method == "DELETE":
             user_name.delete()
-            return Response(
-                {"status": "deleted", "id": name_id},
-                status=status.HTTP_204_NO_CONTENT,
-            )
-        serializer = UserNameSerializer(user_name, data=request.data, partial=True)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        serializer = UserNameSerializer(
+            user_name, data=request.data, partial=request.method == "PATCH"
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({"status": "updated", "data": serializer.data})
