@@ -384,6 +384,8 @@ class TranslationImportTests(QuranAPITestCase):
     def setUp(self):
         super().setUp()
         self.owner = editor("tr-import", ("translation", "add"))
+        self.owner.is_staff = True
+        self.owner.save(update_fields=["is_staff"])
         self.auth(self.owner)
 
     def upload(self, name, content):
