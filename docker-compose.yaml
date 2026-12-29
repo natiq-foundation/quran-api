@@ -44,6 +44,7 @@ services:
       CELERY_BROKER_URL: "amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@${RABBITMQ_HOST:-rabbitmq}:${RABBITMQ_PORT:-5672}//"
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-your_access_key}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-your_secret_key}
+      AWS_STORAGE_BUCKET_NAME: ${AWS_STORAGE_BUCKET_NAME:-test-bucket-nq}
       AWS_S3_ENDPOINT_URL: ${AWS_S3_ENDPOINT_URL:-http://example.com}
       DJANGO_SUPERUSER_USERNAME: ${DJANGO_SUPERUSER_USERNAME:-admin}
       DJANGO_SUPERUSER_EMAIL: ${DJANGO_SUPERUSER_EMAIL:-admin@example.com}
@@ -72,7 +73,7 @@ services:
       RESULT_QUEUE_NAME: ${RESULT_QUEUE_NAME:-forced_alignment_result}
       RESULT_QUEUE_EXCHANGE: ${RESULT_QUEUE_EXCHANGE:-forced_alignment_result}
       RESULT_QUEUE_ROUTING_KEY: ${RESULT_QUEUE_ROUTING_KEY:-forcedalignment_result.processing}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-forced-alignment}
+      AWS_STORAGE_BUCKET_NAME: ${AWS_STORAGE_BUCKET_NAME:-test-bucket-nq}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-uuid}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-secret}
       AWS_S3_ENDPOINT_URL: ${AWS_S3_ENDPOINT_URL:-https://}
