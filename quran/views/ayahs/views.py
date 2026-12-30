@@ -16,6 +16,7 @@ from core.pagination import CustomLimitOffsetPagination
 from quran.models import Surah, Ayah
 from quran.visibility import restrict_to_visible_mushafs, visible_mushafs
 from quran.transmission_query import transmission_id_from_request
+from quran.bookmarks import annotate_caller_bookmarks
 from quran.serializers import AyahSerializer, AyahSerializerView, AyahAddSerializer
 from django.db.models import Max, Min
 import random
@@ -161,9 +162,10 @@ class AyahViewSet(viewsets.ModelViewSet):
                 words__word_texts__text__icontains=text
             ).distinct()
 
-        return restrict_to_visible_mushafs(
+        queryset = restrict_to_visible_mushafs(
             queryset, self.request.user, surah_lookup="surah"
         )
+        return annotate_caller_bookmarks(queryset, self.request.user)
 
     @extend_schema(
         summary="Get random Ayah(s)",
@@ -239,9 +241,12 @@ class AyahViewSet(viewsets.ModelViewSet):
         selected_ids = random.sample(ayah_ids, count)
         ayahs_by_id = {
             ayah.id: ayah
-            for ayah in Ayah.objects.filter(id__in=selected_ids)
-            .select_related("surah")
-            .prefetch_related("words__word_texts", "words__breakers")
+            for ayah in annotate_caller_bookmarks(
+                Ayah.objects.filter(id__in=selected_ids)
+                .select_related("surah")
+                .prefetch_related("words__word_texts", "words__breakers"),
+                request.user,
+            )
         }
         random_ayahs = [ayahs_by_id[ayah_id] for ayah_id in selected_ids]
 
