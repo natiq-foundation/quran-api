@@ -37,6 +37,54 @@ def visible_mushafs(user):
     return queryset.filter(visible)
 
 
+def is_staff_user(user) -> bool:
+    return _sees_every_mushaf(user)
+
+
+def can_attach_to_mushaf(user, mushaf) -> bool:
+    """Whether ``user`` may attach a recitation or translation to ``mushaf``.
+
+    Published mushafs stay open to any authenticated writer. Unpublished
+    mushafs are limited to staff and the mushaf creator.
+    """
+    if is_staff_user(user):
+        return True
+    if mushaf.status not in _UNPUBLISHED:
+        return True
+    return _is_authenticated(user) and mushaf.creator_id == getattr(user, "id", None)
+
+
+def can_attach_to_transmission(user, transmission) -> bool:
+    """Whether ``user`` may attach a recitation to ``transmission``."""
+    if is_staff_user(user):
+        return True
+    mushaf = transmission.rasm_ol_mushaf
+    if mushaf.status not in _UNPUBLISHED:
+        return True
+    if not _is_authenticated(user):
+        return False
+    user_id = getattr(user, "id", None)
+    return mushaf.creator_id == user_id or transmission.creator_id == user_id
+
+
+def can_assign_word_to_ayah(user, ayah) -> bool:
+    """Whether ``user`` may place a word on ``ayah``.
+
+    The caller must be staff, the ayah creator, or the creator of a mushaf
+    linked to the ayah's surah.
+    """
+    if is_staff_user(user):
+        return True
+    if not _is_authenticated(user):
+        return False
+    if ayah.creator_id == user.id:
+        return True
+    return RasmOlMushaf.objects.filter(
+        creator=user,
+        rom_surahs_rasm_ol_mushaf__surah_id=ayah.surah_id,
+    ).exists()
+
+
 def mushaf_list_queryset(user):
     """Queryset for ``MushafViewSet``.
 

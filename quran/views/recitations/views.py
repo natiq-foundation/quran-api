@@ -11,6 +11,7 @@ from drf_spectacular.utils import (
     OpenApiTypes,
     OpenApiExample,
 )
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from core import permissions as core_permissions
 from core.pagination import CustomLimitOffsetPagination
@@ -138,6 +139,35 @@ class RecitationViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs) -> Response:
         return super().create(request, *args, **kwargs)
 
+    def _foreign_timestamp_word_response(self, word_timestamps, surah):
+        if not word_timestamps:
+            return None
+        word_ids = []
+        for ts in word_timestamps:
+            if isinstance(ts, dict) and ts.get("word_id"):
+                word_ids.append(ts.get("word_id"))
+        if not word_ids:
+            return None
+        try:
+            found = {
+                str(pk)
+                for pk in Word.objects.filter(
+                    id__in=word_ids, ayah__surah=surah
+                ).values_list("id", flat=True)
+            }
+        except (ValueError, TypeError, ValidationError):
+            return Response(
+                {"word_timestamps": "Every word_id must belong to this surah."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        for word_id in word_ids:
+            if str(word_id) not in found:
+                return Response(
+                    {"word_timestamps": "Every word_id must belong to this surah."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        return None
+
     def retrieve(self, request, *args, **kwargs) -> Response:
         return super().retrieve(request, *args, **kwargs)
 
@@ -245,6 +275,12 @@ class RecitationViewSet(viewsets.ModelViewSet):
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
+        from core.utils import mp3_upload_size_error
+
+        size_error = mp3_upload_size_error(file_obj)
+        if size_error:
+            return Response({"file": size_error}, status=status.HTTP_400_BAD_REQUEST)
+
         try:
             audio = MP3(file_obj)
             track_duration = timedelta(seconds=audio.info.length)
@@ -252,6 +288,10 @@ class RecitationViewSet(viewsets.ModelViewSet):
             return Response(
                 {"file": "Invalid audio file."}, status=status.HTTP_400_BAD_REQUEST
             )
+        try:
+            file_obj.seek(0)
+        except Exception:
+            pass
 
         try:
             surah = Surah.objects.get(id=surah_id)
@@ -260,14 +300,14 @@ class RecitationViewSet(viewsets.ModelViewSet):
                 {"surah_id": "Surah not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
-        # Need's a match transmission method
-        # if surah.mushaf_id != recitation.mushaf_id:
-        #    return Response(
-        #        {
-        #            "detail": "Surah does not belong to the same Mushaf as the recitation."
-        #        },
-        #        status=status.HTTP_400_BAD_REQUEST,
-        #    )
+        mushaf = recitation.transmission.rasm_ol_mushaf
+        if not surah.rom_surahs_surah.filter(rasm_ol_mushaf=mushaf).exists():
+            return Response(
+                {
+                    "detail": "Surah does not belong to the same Mushaf as the recitation."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         word_timestamps = None
         if word_ts_raw:
@@ -282,6 +322,9 @@ class RecitationViewSet(viewsets.ModelViewSet):
                     {"word_timestamps": "Invalid JSON – expected list."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            foreign = self._foreign_timestamp_word_response(word_timestamps, surah)
+            if foreign is not None:
+                return foreign
 
         try:
             new_file = upload_mp3_to_s3(file_obj, request.user, folder="recitations")
@@ -317,7 +360,9 @@ class RecitationViewSet(viewsets.ModelViewSet):
                         )
                         word = None
                         if ts.get("word_id"):
-                            word = Word.objects.filter(id=ts["word_id"]).first()
+                            word = Word.objects.filter(
+                                id=ts["word_id"], ayah__surah=surah
+                            ).first()
                         ts_objs.append(
                             RecitationSurahTimestamp(
                                 recitation_surah=recitation_surah,
@@ -480,6 +525,28 @@ class RecitationViewSet(viewsets.ModelViewSet):
                         {"word_timestamps": "Invalid JSON – expected list."},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+            foreign = self._foreign_timestamp_word_response(
+                word_timestamps, recitation_surah.surah
+            )
+            if foreign is not None:
+                return foreign
+
+        if file_obj:
+            from core.utils import mp3_upload_size_error
+
+            size_error = mp3_upload_size_error(file_obj)
+            if size_error:
+                return Response({"file": size_error}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                MP3(file_obj)
+            except Exception:
+                return Response(
+                    {"file": "Invalid audio file."}, status=status.HTTP_400_BAD_REQUEST
+                )
+            try:
+                file_obj.seek(0)
+            except Exception:
+                pass
 
         with transaction.atomic():
             if file_obj:
@@ -515,7 +582,9 @@ class RecitationViewSet(viewsets.ModelViewSet):
                         )
                         word = None
                         if ts.get("word_id"):
-                            word = Word.objects.filter(id=ts["word_id"]).first()
+                            word = Word.objects.filter(
+                                id=ts["word_id"], ayah__surah=recitation_surah.surah
+                            ).first()
                         ts_objs.append(
                             RecitationSurahTimestamp(
                                 recitation_surah=recitation_surah,

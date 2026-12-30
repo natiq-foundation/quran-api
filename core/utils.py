@@ -6,6 +6,19 @@ from core.views import Storage
 import uuid
 from rest_framework.exceptions import ValidationError
 
+RECITATION_MP3_MAX_SIZE = 50 * 1024 * 1024
+
+
+def mp3_upload_size_error(file_obj):
+    """Return an error string if the upload exceeds the recitation size cap."""
+    size = getattr(file_obj, "size", None)
+    if size is not None and size > RECITATION_MP3_MAX_SIZE:
+        return (
+            "File size exceeds the maximum allowed for recitation audio "
+            f"({RECITATION_MP3_MAX_SIZE} bytes, got {size} bytes)."
+        )
+    return None
+
 
 # TODO: maybe change this into multi file type upload in the future
 def upload_mp3_to_s3(file_obj, uploader, folder: str="recitations"):

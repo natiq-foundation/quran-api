@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.models import AbstractUser
 
 # from core.models import Phrase
@@ -51,3 +51,16 @@ class UserName(models.Model):
     is_primary = models.BooleanField()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs) -> None:
+        # uuidv7 is a database default, so pk can already be set on an unsaved
+        # row. _state.adding is what distinguishes INSERT from UPDATE.
+        with transaction.atomic():
+            if self.is_primary and self.user_id:
+                siblings = UserName.objects.filter(
+                    user_id=self.user_id, is_primary=True
+                )
+                if not self._state.adding and self.pk:
+                    siblings = siblings.exclude(pk=self.pk)
+                siblings.update(is_primary=False)
+            super().save(*args, **kwargs)
