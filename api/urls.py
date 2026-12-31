@@ -28,6 +28,7 @@ router.register(
     r"notifications", core_views.NotificationViewSet, basename="notification"
 )
 router.register(r"takhtits", quran_views.TakhtitViewSet)
+router.register(r"bookmarks", quran_views.BookmarkViewSet, basename="bookmark")
 
 # The API URLs are now determined automatically by the router.
 urlpatterns = [

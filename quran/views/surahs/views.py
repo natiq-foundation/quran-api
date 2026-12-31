@@ -17,6 +17,7 @@ from core.pagination import CustomLimitOffsetPagination
 from quran.models import Ayah, RasmOlMushaf, Surah, SurahName
 from quran.visibility import restrict_to_visible_mushafs
 from quran.transmission_query import transmission_id_from_request
+from quran.bookmarks import annotate_caller_bookmarks
 from quran.serializers import (
     SurahSerializer,
     SurahDetailSerializer,
@@ -122,9 +123,15 @@ class SurahViewSet(viewsets.ModelViewSet):
             to_attr="sajdah_ayahs",
         )
         if self.action == "retrieve":
+            ayahs = annotate_caller_bookmarks(
+                Ayah.objects.all()
+                .order_by("number")
+                .prefetch_related("words__word_texts", "words__breakers"),
+                self.request.user,
+            )
             queryset = queryset.prefetch_related(
                 "rom_surahs_surah",
-                "ayahs__words",
+                Prefetch("ayahs", queryset=ayahs),
                 "names",
                 sajdah_ayahs,
             ).only(*surah_fields)

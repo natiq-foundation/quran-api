@@ -6,6 +6,7 @@ from .translations.views import TranslationViewSet
 from .recitations.views import RecitationViewSet
 from .takhtits.views import TakhtitViewSet
 from .provenance.views import ProvenanceViewSet
+from .bookmarks.views import BookmarkViewSet
 
 __all__ = [
     "MushafViewSet",
@@ -16,4 +17,5 @@ __all__ = [
     "RecitationViewSet",
     "TakhtitViewSet",
     "ProvenanceViewSet",
+    "BookmarkViewSet",
 ]

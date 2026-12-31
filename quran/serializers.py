@@ -12,6 +12,7 @@ from quran.models import (
     Surah,
     SurahName,
     Ayah,
+    Bookmark,
     Takhtit,
     Word,
     WordText,
@@ -429,6 +430,15 @@ class AyahSerializer(serializers.ModelSerializer):
             and isinstance(representation.get("surah"), dict)
         ):
             representation["surah"]["bismillah"] = representation.pop("bismillah")
+        # Only emit the flag when it is true. False and anonymous callers omit
+        # the key so shared or cached ayah payloads stay unchanged.
+        if getattr(instance, "is_bookmarked", False):
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            if getattr(user, "is_authenticated", False):
+                representation["is_bookmarked"] = True
+        else:
+            representation.pop("is_bookmarked", None)
         return representation
 
     def create(self, validated_data):
@@ -1338,3 +1348,36 @@ class ProvenanceChildSerializer(ProvenanceSerializer):
         representation = super().to_representation(instance)
         representation.pop("id")
         return representation
+
+
+class BookmarkCreateSerializer(serializers.Serializer):
+    ayah = serializers.UUIDField()
+
+    def validate_ayah(self, value):
+        from quran.bookmarks import visible_ayahs_for
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        ayah = visible_ayahs_for(user).filter(pk=value).first()
+        if ayah is None:
+            raise serializers.ValidationError("Ayah not found.")
+        return ayah
+
+
+class BookmarkSerializer(serializers.ModelSerializer):
+    ayah = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Bookmark
+        fields = ["id", "created_at", "ayah"]
+        read_only_fields = ["id", "created_at", "ayah"]
+
+    def get_ayah(self, instance):
+        context = {
+            **self.context,
+            "include_surah": "every_ayah",
+            "text_format": self.context.get("text_format", "text"),
+        }
+        data = AyahSerializer(instance.ayah, context=context).data
+        data.pop("is_bookmarked", None)
+        return data
