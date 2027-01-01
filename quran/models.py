@@ -266,6 +266,29 @@ class Ayah(models.Model):
         super().save(*args, **kwargs)
 
 
+class Bookmark(models.Model):
+    id = models.UUIDField(
+        db_default=UUIDv7(), primary_key=True, editable=False, unique=True
+    )
+    user = models.ForeignKey(
+        CustomUser, on_delete=models.CASCADE, related_name="bookmarks"
+    )
+    ayah = models.ForeignKey(Ayah, on_delete=models.CASCADE, related_name="bookmarks")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "ayah"],
+                name="unique_user_ayah_bookmark",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} - {self.ayah_id}"
+
+
 class Word(models.Model):
     id = models.UUIDField(
         db_default=UUIDv7(), primary_key=True, editable=False, unique=True

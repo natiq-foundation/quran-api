@@ -1,8 +1,10 @@
-"""Translation lists default to the mushaf's primary transmission.
+"""Translation lists return every translation of the mushaf by default.
 
-``GET /translations/`` returns the primary transmission unless
-``?transmission=<slug-or-uuid>`` selects another one.
+``GET /translations/`` returns every translation of ``rasm_ol_mushaf``
+unless ``?transmission=<slug-or-uuid>`` selects one transmission.
 """
+
+import uuid
 
 from django.test import override_settings
 from rest_framework import status
@@ -46,10 +48,14 @@ class TranslationPrimaryTransmissionTests(QuranAPITestCase):
         self.assert_status(response, status.HTTP_200_OK, "list")
         return [item["id"] for item in response.data]
 
-    def test_list_defaults_to_the_primary_transmission(self):
+    def test_list_without_transmission_returns_every_translation_of_the_mushaf(self):
+        """Omitting ``transmission`` lists every translation of the mushaf."""
         self.assertTrue(self.primary.is_primary)
         self.assertFalse(self.other.is_primary)
-        self.assertEqual(self.listed_ids(), [str(self.primary_translation.id)])
+        self.assertEqual(
+            set(self.listed_ids()),
+            {str(self.primary_translation.id), str(self.other_translation.id)},
+        )
 
     def test_list_accepts_transmission_slug_or_uuid(self):
         by_slug = self.listed_ids(transmission=self.other.slug)
@@ -58,3 +64,8 @@ class TranslationPrimaryTransmissionTests(QuranAPITestCase):
         self.assertEqual(by_uuid, [str(self.other_translation.id)])
         primary_by_slug = self.listed_ids(transmission=self.primary.slug)
         self.assertEqual(primary_by_slug, [str(self.primary_translation.id)])
+
+    def test_list_unknown_transmission_returns_empty(self):
+        """An unknown ``transmission`` slug or UUID still returns ``[]``."""
+        self.assertEqual(self.listed_ids(transmission="no-such-transmission"), [])
+        self.assertEqual(self.listed_ids(transmission=str(uuid.uuid4())), [])

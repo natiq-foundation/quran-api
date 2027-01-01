@@ -1,5 +1,6 @@
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError
 from .models import CustomUser, UserName
 from django.contrib.auth import login
 from rest_framework import permissions, viewsets, status
@@ -14,8 +15,15 @@ from .serializers import (
     UserSerializer,
     GroupSerializer,
     LoginSerializer,
+    MessengerLoginSerializer,
     UserNameSerializer,
     UserNameCreateSerializer,
+)
+from .messenger import (
+    MessengerAuthError,
+    MessengerConfigError,
+    get_or_create_messenger_user,
+    get_provider,
 )
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from drf_spectacular.utils import (
@@ -75,6 +83,54 @@ class LoginView(KnoxLoginView):
         user = serializer.validated_data["user"]
         login(request, user)
         return super(LoginView, self).post(request, format=None)
+
+
+class MessengerLoginView(KnoxLoginView):
+    """Exchange messenger mini-app initData for the same Knox token as password login."""
+
+    permission_classes = (permissions.AllowAny,)
+    serializer_class = MessengerLoginSerializer
+
+    def post(self, request, provider, format=None) -> Response:
+        adapter = get_provider(provider)
+        if adapter is None:
+            return Response(
+                {"detail": "Unknown messenger provider."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = MessengerLoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            identity = adapter.authenticate(
+                serializer.validated_data["init_data"], request=request
+            )
+            user = get_or_create_messenger_user(identity)
+        except MessengerConfigError:
+            return Response(
+                {"detail": "Messenger authentication is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except MessengerAuthError:
+            return Response(
+                {"detail": "Invalid messenger authentication data."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except IntegrityError:
+            return Response(
+                {"detail": "Invalid messenger authentication data."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not user.is_active:
+            return Response(
+                {"detail": "Invalid messenger authentication data."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        login(request, user)
+        return super().post(request, format=None)
 
 
 class AuthViewSet(viewsets.GenericViewSet):

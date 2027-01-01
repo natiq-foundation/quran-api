@@ -28,6 +28,7 @@ router.register(
     r"notifications", core_views.NotificationViewSet, basename="notification"
 )
 router.register(r"takhtits", quran_views.TakhtitViewSet)
+router.register(r"bookmarks", quran_views.BookmarkViewSet, basename="bookmark")
 
 # The API URLs are now determined automatically by the router.
 urlpatterns = [
@@ -47,6 +48,11 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api-auth/", include("rest_framework.urls")),
     path("auth/login/", account_views.LoginView.as_view(), name="knox_login"),
+    path(
+        "auth/messengers/<str:provider>/",
+        account_views.MessengerLoginView.as_view(),
+        name="messenger_login",
+    ),
     path("auth/register/", account_views.RegisterView.as_view(), name="knox_register"),
     path("auth/logout/", account_views.LogoutView.as_view(), name="knox_logout"),
     path(
