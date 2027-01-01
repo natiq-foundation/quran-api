@@ -114,7 +114,10 @@ class TranslationViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(
                 transmission__rasm_ol_mushaf__slug=rasm_ol_mushaf_slug
             )
-        if self.action == "list":
+        # Imported translations each have their own transmission, so omitting
+        # ``transmission`` lists every translation of the mushaf. A provided
+        # UUID or slug still limits the list to that transmission.
+        if self.action == "list" and self.request.query_params.get("transmission"):
             queryset = filter_queryset_by_transmission(
                 queryset,
                 self.request,
