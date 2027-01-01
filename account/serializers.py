@@ -86,6 +86,10 @@ class GroupSerializer(serializers.HyperlinkedModelSerializer):
         fields = ["url", "name"]
 
 
+class MessengerLoginSerializer(serializers.Serializer):
+    init_data = serializers.CharField()
+
+
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField()
     password = serializers.CharField(

@@ -4,14 +4,16 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
 
-from .models import CustomUser
+from .models import CustomUser, MessengerAccount
 
 User = get_user_model()
 
 
 class CustomUserCreationForm(forms.ModelForm):
     password1 = forms.CharField(label="Password", widget=forms.PasswordInput)
-    password2 = forms.CharField(label="Password confirmation", widget=forms.PasswordInput)
+    password2 = forms.CharField(
+        label="Password confirmation", widget=forms.PasswordInput
+    )
 
     class Meta:
         model = CustomUser
@@ -103,7 +105,22 @@ class UserAdmin(BaseUserAdmin):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("username", "email", "display_name", "password1", "password2"),
+                "fields": (
+                    "username",
+                    "email",
+                    "display_name",
+                    "password1",
+                    "password2",
+                ),
             },
         ),
     )
+
+
+@admin.register(MessengerAccount)
+class MessengerAccountAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "provider", "external_id", "created_at")
+    list_filter = ("provider",)
+    search_fields = ("external_id", "user__username", "user__display_name", "id")
+    readonly_fields = ("id", "created_at")
+    raw_id_fields = ("user",)
