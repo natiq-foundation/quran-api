@@ -81,6 +81,41 @@ paths:
           description: No response body
         '401':
           description: Authentication required
+  /auth/messengers/{provider}/:
+    post:
+      operationId: auth_messengers_create
+      description: Exchange messenger mini-app initData for the same Knox token as
+        password login.
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessengerLogin'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MessengerLogin'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MessengerLogin'
+        required: true
+      security:
+      - knoxApiToken: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessengerLogin'
+          description: ''
   /auth/register/:
     post:
       operationId: auth_register_create
@@ -4458,6 +4493,13 @@ components:
       required:
       - expiry
       - token
+    MessengerLogin:
+      type: object
+      properties:
+        init_data:
+          type: string
+      required:
+      - init_data
     Mushaf:
       type: object
       properties:
